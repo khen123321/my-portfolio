@@ -1,54 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
-const GRID_SIZE = 20;
-const START_SNAKE = [
-  { x: 9, y: 10 },
-  { x: 8, y: 10 },
-  { x: 7, y: 10 },
-];
-const START_DIRECTION = { x: 1, y: 0 };
+const ROUND_SECONDS = 30;
+const MOBILE_HOLES = 9;
+const DESKTOP_HOLES = 12;
 const MAX_NAME_LENGTH = 16;
 const NAME_PATTERN = /^[A-Za-z0-9 _.-]{1,16}$/;
 
-function sameCell(a, b) {
-  return a.x === b.x && a.y === b.y;
-}
-
-function cellKey(cell) {
-  return `${cell.x}-${cell.y}`;
-}
-
-function getLevel(score) {
-  return Math.floor(score / 3) + 1;
-}
-
-function getMoveDelay(score) {
-  return Math.max(75, 180 - (getLevel(score) - 1) * 15);
-}
-
 function formatNumber(value) {
   return String(value).padStart(3, "0");
-}
-
-function createFood(snake) {
-  const occupied = new Set(snake.map(cellKey));
-  const openCells = [];
-
-  for (let y = 0; y < GRID_SIZE; y += 1) {
-    for (let x = 0; x < GRID_SIZE; x += 1) {
-      const candidate = { x, y };
-      if (!occupied.has(cellKey(candidate))) {
-        openCells.push(candidate);
-      }
-    }
-  }
-
-  if (openCells.length === 0) return null;
-  return openCells[Math.floor(Math.random() * openCells.length)];
-}
-
-function isReverse(current, next) {
-  return current.x + next.x === 0 && current.y + next.y === 0;
 }
 
 function normalizeName(value) {
@@ -60,16 +19,180 @@ function isValidName(value) {
   return normalized.length > 0 && normalized.length <= MAX_NAME_LENGTH && NAME_PATTERN.test(normalized);
 }
 
-function DirectionButton({ label, direction, onDirection }) {
+function getLevel(timeLeft) {
+  const elapsed = ROUND_SECONDS - timeLeft;
+  return Math.min(6, Math.floor(elapsed / 5) + 1);
+}
+
+function getMoleTiming(level) {
+  return {
+    visibleMs: Math.max(430, 1020 - (level - 1) * 90),
+    restMs: Math.max(230, 640 - (level - 1) * 65),
+    bombChance: Math.min(0.32, Math.max(0, (level - 2) * 0.055)),
+  };
+}
+
+function useHoleCount() {
+  const [holeCount, setHoleCount] = useState(() => {
+    if (typeof window === "undefined") return DESKTOP_HOLES;
+    return window.matchMedia("(max-width: 640px)").matches ? MOBILE_HOLES : DESKTOP_HOLES;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+
+    const mediaQuery = window.matchMedia("(max-width: 640px)");
+    const handleChange = () => setHoleCount(mediaQuery.matches ? MOBILE_HOLES : DESKTOP_HOLES);
+    handleChange();
+    mediaQuery.addEventListener("change", handleChange);
+    return () => mediaQuery.removeEventListener("change", handleChange);
+  }, []);
+
+  return holeCount;
+}
+
+function MoleIcon() {
+  return (
+    <svg className="whack-target-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <path className="target-fill" d="M17 31c0-11 6-20 15-20s15 9 15 20v12c0 8-6 13-15 13s-15-5-15-13V31Z" />
+      <path d="M18 30c-7-2-10-8-6-12 4-4 11 0 12 7" />
+      <path d="M46 30c7-2 10-8 6-12-4-4-11 0-12 7" />
+      <path d="M22 36c2 4 5 6 10 6s8-2 10-6" />
+      <path d="M27 30h.01M37 30h.01" />
+      <path d="M29 36c1.5 1 4.5 1 6 0" />
+    </svg>
+  );
+}
+
+function BombIcon() {
+  return (
+    <svg className="whack-target-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <path className="target-fill" d="M18 35c0-10 8-18 18-18s18 8 18 18-8 18-18 18-18-8-18-18Z" />
+      <path className="bomb-fuse" d="M43 21l6-6" />
+      <path className="bomb-fuse" d="M48 14c3 0 5-1 7-4" />
+      <path className="bomb-fuse" d="M39 17l5-5" />
+      <path className="bomb-mark" d="M28 34h16" />
+      <path className="bomb-mark" d="M36 26v16" />
+    </svg>
+  );
+}
+
+function MoleHole({ index, target, gameState, onPress }) {
+  const isActive = target?.hole === index;
+  const isBomb = isActive && target.type === "bomb";
+
   return (
     <button
-      className={`snake-dpad-btn snake-dpad-${direction}`}
+      className={[
+        "whack-hole",
+        isActive ? "is-active" : "",
+        isBomb ? "is-bomb" : "is-mole",
+      ].filter(Boolean).join(" ")}
       type="button"
-      aria-label={`Move ${label}`}
-      onClick={() => onDirection(direction)}
+      onClick={() => onPress(index)}
+      disabled={gameState !== "playing"}
+      aria-label={isActive ? (isBomb ? "Bomb target" : "Mole target") : `Empty hole ${index + 1}`}
     >
-      {label}
+      <span className="whack-hole-shadow" aria-hidden="true" />
+      <span className="whack-target" aria-hidden="true">
+        {isBomb ? <BombIcon /> : <MoleIcon />}
+      </span>
     </button>
+  );
+}
+
+function WhackAMoleBoard({ holeCount, activeTarget, gameState, playerName, nameError, submitError, lastResult, onNameChange, onStart, onPress, onRestart }) {
+  return (
+    <div className={`whack-board ${holeCount === DESKTOP_HOLES ? "is-wide" : "is-compact"}`} aria-label="Whack-a-Mole board">
+      {Array.from({ length: holeCount }, (_, index) => (
+        <MoleHole
+          key={index}
+          index={index}
+          target={activeTarget}
+          gameState={gameState}
+          onPress={onPress}
+        />
+      ))}
+
+      {gameState === "idle" && (
+        <form className="whack-overlay whack-start" onSubmit={onStart}>
+          <h2>ready?<span className="cursor-mark">_</span></h2>
+          <label htmlFor="whack-player-name">Enter a nickname</label>
+          <input
+            id="whack-player-name"
+            type="text"
+            value={playerName}
+            maxLength={MAX_NAME_LENGTH}
+            autoComplete="off"
+            inputMode="text"
+            onChange={onNameChange}
+          />
+          {nameError && <p className="whack-error">{nameError}</p>}
+          <button className="btn-secondary whack-action" type="submit">Start -&gt;</button>
+        </form>
+      )}
+
+      {gameState === "game-over" && (
+        <div className="whack-overlay whack-status" role="status">
+          <h2>time<span className="cursor-mark">_</span></h2>
+          <p>score {formatNumber(lastResult?.score ?? 0)}</p>
+          {lastResult?.wasTopThree && <p className="whack-top-note">top 3 score_</p>}
+          {submitError && <p className="whack-error">{submitError}</p>}
+          <button className="btn-secondary whack-action" type="button" onClick={onRestart}>
+            Play again -&gt;
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StatPanel({ score, timeLeft, level }) {
+  return (
+    <div className="whack-stat-grid" aria-label="Game status">
+      <div>
+        <span>Score</span>
+        <strong>{formatNumber(score)}</strong>
+      </div>
+      <div>
+        <span>Timer</span>
+        <strong>{String(timeLeft).padStart(2, "0")}</strong>
+      </div>
+      <div>
+        <span>Level</span>
+        <strong>{String(level).padStart(2, "0")}</strong>
+      </div>
+    </div>
+  );
+}
+
+function LeaderboardPanel({ leaderboard, leaderboardError }) {
+  return (
+    <div className="whack-leaderboard">
+      <h2>Top 3</h2>
+      {leaderboardError ? (
+        <p className="whack-error">{leaderboardError}</p>
+      ) : (
+        <ol>
+          {[0, 1, 2].map((index) => {
+            const entry = leaderboard[index];
+            return (
+              <li key={index}>
+                <span>{String(index + 1).padStart(2, "0")}</span>
+                {entry ? (
+                  <>
+                    <strong>{entry.playerName}</strong>
+                    <em>{formatNumber(entry.score)}</em>
+                  </>
+                ) : (
+                  <strong className="whack-empty">-</strong>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
   );
 }
 
@@ -77,23 +200,20 @@ export default function Play() {
   const [playerName, setPlayerName] = useState("");
   const [nameError, setNameError] = useState("");
   const [gameState, setGameState] = useState("idle");
-  const [snake, setSnake] = useState(START_SNAKE);
-  const [food, setFood] = useState(() => createFood(START_SNAKE));
-  const [direction, setDirection] = useState(START_DIRECTION);
-  const [queuedDirection, setQueuedDirection] = useState(START_DIRECTION);
   const [score, setScore] = useState(0);
+  const [timeLeft, setTimeLeft] = useState(ROUND_SECONDS);
+  const [activeTarget, setActiveTarget] = useState(null);
   const [leaderboard, setLeaderboard] = useState([]);
   const [leaderboardError, setLeaderboardError] = useState("");
   const [submitError, setSubmitError] = useState("");
+  const [lastResult, setLastResult] = useState(null);
   const scoreSubmittedRef = useRef(false);
-  const pointerStartRef = useRef(null);
-
-  const level = getLevel(score);
-  const moveDelay = getMoveDelay(score);
+  const targetIdRef = useRef(0);
+  const scoreRef = useRef(0);
+  const timeLeftRef = useRef(ROUND_SECONDS);
+  const holeCount = useHoleCount();
   const normalizedPlayerName = normalizeName(playerName);
-
-  const snakeCells = useMemo(() => new Set(snake.map(cellKey)), [snake]);
-  const headKey = cellKey(snake[0]);
+  const level = getLevel(timeLeft);
 
   const fetchLeaderboard = useCallback(async () => {
     try {
@@ -109,7 +229,7 @@ export default function Play() {
       const data = await response.json();
       setLeaderboard(Array.isArray(data.leaderboard) ? data.leaderboard : []);
     } catch {
-      setLeaderboardError("leaderboard unavailable_");
+      setLeaderboardError("leaderboard offline_");
     }
   }, []);
 
@@ -117,15 +237,24 @@ export default function Play() {
     fetchLeaderboard();
   }, [fetchLeaderboard]);
 
-  const resetGame = useCallback((nextState = "playing") => {
-    const initialSnake = START_SNAKE.map((cell) => ({ ...cell }));
-    setSnake(initialSnake);
-    setFood(createFood(initialSnake));
-    setDirection(START_DIRECTION);
-    setQueuedDirection(START_DIRECTION);
-    setScore(0);
-    setSubmitError("");
+  useEffect(() => {
+    scoreRef.current = score;
+  }, [score]);
+
+  useEffect(() => {
+    timeLeftRef.current = timeLeft;
+  }, [timeLeft]);
+
+  const resetRound = useCallback((nextState = "playing") => {
     scoreSubmittedRef.current = false;
+    targetIdRef.current += 1;
+    scoreRef.current = 0;
+    timeLeftRef.current = ROUND_SECONDS;
+    setScore(0);
+    setTimeLeft(ROUND_SECONDS);
+    setActiveTarget(null);
+    setSubmitError("");
+    setLastResult(null);
     setGameState(nextState);
   }, []);
 
@@ -140,120 +269,75 @@ export default function Play() {
 
     setPlayerName(nextName);
     setNameError("");
-    resetGame("playing");
+    resetRound("playing");
   };
 
-  const queueDirection = useCallback((nextDirection) => {
-    const directions = {
-      up: { x: 0, y: -1 },
-      down: { x: 0, y: 1 },
-      left: { x: -1, y: 0 },
-      right: { x: 1, y: 0 },
-    };
-    const next = directions[nextDirection];
-
-    if (!next) return;
-
-    setQueuedDirection((currentQueued) => {
-      if (isReverse(direction, next) || isReverse(currentQueued, next)) {
-        return currentQueued;
-      }
-      return next;
+  const finishRound = useCallback(() => {
+    setGameState("game-over");
+    setActiveTarget(null);
+    setLastResult({
+      score: scoreRef.current,
+      wasTopThree: !leaderboardError && scoreRef.current > 0 && (
+        leaderboard.length < 3 ||
+        leaderboard.some((entry) => scoreRef.current > entry.score)
+      ),
     });
-  }, [direction]);
-
-  const togglePause = useCallback(() => {
-    setGameState((current) => {
-      if (current === "playing") return "paused";
-      if (current === "paused") return "playing";
-      return current;
-    });
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (event) => {
-      const key = event.key.toLowerCase();
-      const directionKeys = {
-        arrowup: "up",
-        w: "up",
-        arrowdown: "down",
-        s: "down",
-        arrowleft: "left",
-        a: "left",
-        arrowright: "right",
-        d: "right",
-      };
-
-      if (directionKeys[key] && (gameState === "playing" || gameState === "paused")) {
-        event.preventDefault();
-        if (gameState === "playing") {
-          queueDirection(directionKeys[key]);
-        }
-        return;
-      }
-
-      if ((key === " " || key === "p") && (gameState === "playing" || gameState === "paused")) {
-        event.preventDefault();
-        togglePause();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [gameState, queueDirection, togglePause]);
-
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        setGameState((current) => (current === "playing" ? "paused" : current));
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, []);
+  }, [leaderboard, leaderboardError]);
 
   useEffect(() => {
     if (gameState !== "playing") return undefined;
 
     const timer = window.setInterval(() => {
-      setSnake((currentSnake) => {
-        const nextDirection = isReverse(direction, queuedDirection) ? direction : queuedDirection;
-        const nextHead = {
-          x: currentSnake[0].x + nextDirection.x,
-          y: currentSnake[0].y + nextDirection.y,
-        };
-
-        const ateFood = food && sameCell(nextHead, food);
-        const bodyToCheck = ateFood ? currentSnake : currentSnake.slice(0, -1);
-
-        if (
-          nextHead.x < 0 ||
-          nextHead.x >= GRID_SIZE ||
-          nextHead.y < 0 ||
-          nextHead.y >= GRID_SIZE ||
-          bodyToCheck.some((cell) => sameCell(cell, nextHead))
-        ) {
-          setGameState("game-over");
-          return currentSnake;
+      setTimeLeft((current) => {
+        if (current <= 1) {
+          window.clearInterval(timer);
+          finishRound();
+          return 0;
         }
 
-        const nextSnake = [nextHead, ...currentSnake];
-
-        if (!ateFood) {
-          nextSnake.pop();
-        } else {
-          setScore((currentScore) => currentScore + 1);
-          setFood(createFood(nextSnake));
-        }
-
-        setDirection(nextDirection);
-        return nextSnake;
+        return current - 1;
       });
-    }, moveDelay);
+    }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [direction, food, gameState, moveDelay, queuedDirection]);
+  }, [finishRound, gameState]);
+
+  useEffect(() => {
+    if (gameState !== "playing") return undefined;
+
+    let visibleTimer = 0;
+    let restTimer = 0;
+    let isCancelled = false;
+
+    const scheduleTarget = () => {
+      if (isCancelled || gameState !== "playing" || timeLeftRef.current <= 0) return;
+
+      const currentLevel = getLevel(timeLeftRef.current);
+      const currentTiming = getMoleTiming(currentLevel);
+      const id = targetIdRef.current + 1;
+      const isBomb = Math.random() < currentTiming.bombChance;
+
+      targetIdRef.current = id;
+      setActiveTarget({
+        id,
+        hole: Math.floor(Math.random() * holeCount),
+        type: isBomb ? "bomb" : "mole",
+      });
+
+      visibleTimer = window.setTimeout(() => {
+        setActiveTarget((target) => (target?.id === id ? null : target));
+        restTimer = window.setTimeout(scheduleTarget, currentTiming.restMs);
+      }, currentTiming.visibleMs);
+    };
+
+    restTimer = window.setTimeout(scheduleTarget, 260);
+
+    return () => {
+      isCancelled = true;
+      window.clearTimeout(visibleTimer);
+      window.clearTimeout(restTimer);
+    };
+  }, [gameState, holeCount]);
 
   useEffect(() => {
     if (gameState !== "game-over" || scoreSubmittedRef.current || !isValidName(normalizedPlayerName)) {
@@ -274,7 +358,7 @@ export default function Play() {
           },
           body: JSON.stringify({
             playerName: normalizedPlayerName,
-            score,
+            score: scoreRef.current,
           }),
           signal: controller.signal,
         });
@@ -287,198 +371,70 @@ export default function Play() {
         setLeaderboard(Array.isArray(data.leaderboard) ? data.leaderboard : []);
       } catch (error) {
         if (error.name !== "AbortError") {
-          setSubmitError("score could not be submitted_");
+          setSubmitError("score could not be saved_");
         }
       }
     }
 
     submitScore();
     return () => controller.abort();
-  }, [gameState, normalizedPlayerName, score]);
+  }, [gameState, normalizedPlayerName]);
 
-  const handlePointerDown = (event) => {
-    pointerStartRef.current = {
-      x: event.clientX,
-      y: event.clientY,
-    };
+  const handleHolePress = (holeIndex) => {
+    if (gameState !== "playing" || activeTarget?.hole !== holeIndex) return;
+
+    const target = activeTarget;
+    setActiveTarget(null);
+    setScore((current) => {
+      const nextScore = target.type === "bomb" ? Math.max(0, current - 1) : current + 1;
+      scoreRef.current = nextScore;
+      return nextScore;
+    });
   };
-
-  const handlePointerUp = (event) => {
-    const start = pointerStartRef.current;
-    pointerStartRef.current = null;
-
-    if (!start || gameState !== "playing") return;
-
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    const distance = Math.max(Math.abs(dx), Math.abs(dy));
-
-    if (distance < 22) return;
-
-    if (Math.abs(dx) > Math.abs(dy)) {
-      queueDirection(dx > 0 ? "right" : "left");
-      return;
-    }
-
-    queueDirection(dy > 0 ? "down" : "up");
-  };
-
-  const qualifiesForTopThree = score > 0 && (
-    leaderboard.length < 3 ||
-    leaderboard.some((entry) => score > entry.score)
-  );
 
   return (
     <section className="section play-section">
       <div className="site-container">
         <div className="section-header play-header">
           <span className="section-kicker">06 / Play</span>
-          <h1 className="section-title">snake<span className="cursor-mark">_</span></h1>
-          <p className="section-copy">Classic Snake. Eat, grow, survive.</p>
+          <h1 className="section-title">whack-a-mole<span className="cursor-mark">_</span></h1>
+          <p className="section-copy">Hit moles. Avoid bombs. Thirty seconds.</p>
         </div>
 
-        <div className="play-layout">
-          <div className="snake-panel">
-            <div className="snake-scorebar" aria-label="Snake score">
-              <div>
-                <span>Score</span>
-                <strong>{formatNumber(score)}</strong>
-              </div>
-              <div>
-                <span>Level</span>
-                <strong>{String(level).padStart(2, "0")}</strong>
-              </div>
-            </div>
-
-            <div
-              className="snake-board"
-              role="application"
-              aria-label="Snake game board"
-              tabIndex={0}
-              onPointerDown={handlePointerDown}
-              onPointerUp={handlePointerUp}
-            >
-              {Array.from({ length: GRID_SIZE * GRID_SIZE }, (_, index) => {
-                const cell = { x: index % GRID_SIZE, y: Math.floor(index / GRID_SIZE) };
-                const key = cellKey(cell);
-                const isSnake = snakeCells.has(key);
-                const isHead = key === headKey;
-                const isFood = food && sameCell(cell, food);
-
-                return (
-                  <span
-                    className={[
-                      "snake-cell",
-                      isSnake ? "is-snake" : "",
-                      isHead ? "is-head" : "",
-                      isFood ? "is-food" : "",
-                    ].filter(Boolean).join(" ")}
-                    key={key}
-                    aria-hidden="true"
-                  />
-                );
-              })}
-
-              {gameState === "idle" && (
-                <form className="snake-overlay snake-start" onSubmit={startGame}>
-                  <h2>snake<span className="cursor-mark">_</span></h2>
-                  <label htmlFor="snake-player-name">Enter a nickname</label>
-                  <input
-                    id="snake-player-name"
-                    type="text"
-                    value={playerName}
-                    maxLength={MAX_NAME_LENGTH}
-                    autoComplete="off"
-                    inputMode="text"
-                    onChange={(event) => {
-                      setPlayerName(event.target.value);
-                      setNameError("");
-                    }}
-                  />
-                  {nameError && <p className="snake-error">{nameError}</p>}
-                  <button className="text-link snake-action" type="submit">Start -&gt;</button>
-                </form>
-              )}
-
-              {gameState === "paused" && (
-                <div className="snake-overlay snake-status" role="status">
-                  <h2>paused<span className="cursor-mark">_</span></h2>
-                  <button className="text-link snake-action" type="button" onClick={togglePause}>Resume -&gt;</button>
-                </div>
-              )}
-
-              {gameState === "game-over" && (
-                <div className="snake-overlay snake-status" role="status">
-                  <h2>game over<span className="cursor-mark">_</span></h2>
-                  <p>score {formatNumber(score)}</p>
-                  {qualifiesForTopThree && <p className="snake-top-note">top 3 score_</p>}
-                  {submitError && <p className="snake-error">{submitError}</p>}
-                  <div className="snake-end-actions">
-                    <button className="text-link snake-action" type="button" onClick={() => resetGame("playing")}>Play again -&gt;</button>
-                    <button className="text-link snake-action" type="button" onClick={() => setGameState("idle")}>Exit -&gt;</button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="snake-mobile-controls" aria-label="Snake direction controls">
-              <DirectionButton label="up" direction="up" onDirection={queueDirection} />
-              <DirectionButton label="left" direction="left" onDirection={queueDirection} />
-              <DirectionButton label="down" direction="down" onDirection={queueDirection} />
-              <DirectionButton label="right" direction="right" onDirection={queueDirection} />
-            </div>
-
-            <button
-              className="btn-secondary snake-pause snake-pause-mobile"
-              type="button"
-              onClick={togglePause}
-              disabled={gameState !== "playing" && gameState !== "paused"}
-            >
-              {gameState === "paused" ? "Resume" : "Pause"}
-            </button>
+        <div className="play-layout whack-layout">
+          <div className="whack-panel">
+            <WhackAMoleBoard
+              holeCount={holeCount}
+              activeTarget={activeTarget}
+              gameState={gameState}
+              playerName={playerName}
+              nameError={nameError}
+              submitError={submitError}
+              lastResult={lastResult}
+              onNameChange={(event) => {
+                setPlayerName(event.target.value);
+                setNameError("");
+              }}
+              onStart={startGame}
+              onPress={handleHolePress}
+              onRestart={() => resetRound("playing")}
+            />
           </div>
 
-          <aside className="snake-side">
-            <button
-              className="btn-secondary snake-pause snake-pause-desktop"
-              type="button"
-              onClick={togglePause}
-              disabled={gameState !== "playing" && gameState !== "paused"}
-            >
-              {gameState === "paused" ? "Resume" : "Pause"}
-            </button>
-
-            <div className="snake-leaderboard">
-              <h2>Top 3</h2>
-              {leaderboardError ? (
-                <p className="snake-error">{leaderboardError}</p>
+          <aside className="whack-side">
+            <StatPanel score={score} timeLeft={timeLeft} level={level} />
+            <div className="whack-controls">
+              {gameState === "idle" ? (
+                <span className="whack-muted">enter nickname to start_</span>
               ) : (
-                <ol>
-                  {[0, 1, 2].map((index) => {
-                    const entry = leaderboard[index];
-                    return (
-                      <li key={index}>
-                        <span>{String(index + 1).padStart(2, "0")}</span>
-                        {entry ? (
-                          <>
-                            <strong>{entry.playerName}</strong>
-                            <em>{formatNumber(entry.score)}</em>
-                          </>
-                        ) : (
-                          <strong className="snake-empty">-</strong>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ol>
+                <button className="btn-secondary whack-action" type="button" onClick={() => resetRound("playing")}>
+                  Restart -&gt;
+                </button>
               )}
+              <p>Mole +1. Bomb -1. Faster targets as the timer drops.</p>
             </div>
 
-            <div className="snake-instructions">
-              <h2>Controls</h2>
-              <p>Desktop: arrows or WASD. Space or P pauses.</p>
-              <p>Mobile: swipe the board or use the direction controls.</p>
-            </div>
+            <LeaderboardPanel leaderboard={leaderboard} leaderboardError={leaderboardError} />
           </aside>
         </div>
       </div>
