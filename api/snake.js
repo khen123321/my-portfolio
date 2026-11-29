@@ -1,7 +1,6 @@
 /* global process */
-import { createClient } from "@supabase/supabase-js";
+import { neon } from "@neondatabase/serverless";
 
-const TABLE_NAME = "snake_scores";
 const MAX_SCORE = 400;
 const PLAYER_NAME_PATTERN = /^[A-Za-z0-9 _.-]{1,16}$/;
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -10,13 +9,17 @@ const RATE_LIMIT_MAX_POSTS = 8;
 const postCounts = new Map();
 
 function getClientIp(req) {
-  const forwardedFor = req.headers["x-forwarded-for"];
+  const forwardedFor = req.headers?.["x-forwarded-for"];
 
   if (typeof forwardedFor === "string" && forwardedFor.trim()) {
     return forwardedFor.split(",")[0].trim();
   }
 
   return req.socket?.remoteAddress || "unknown";
+}
+
+export function resetRateLimits() {
+  postCounts.clear();
 }
 
 function isRateLimited(ip) {
@@ -32,20 +35,18 @@ function isRateLimited(ip) {
   return current.count > RATE_LIMIT_MAX_POSTS;
 }
 
-function getSupabaseClient() {
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const supabaseSecretKey = process.env.SUPABASE_SECRET_KEY;
+function getSqlClient(customSql) {
+  if (typeof customSql === "function") {
+    return customSql;
+  }
 
-  if (!supabaseUrl || !supabaseSecretKey) {
+  const databaseUrl = process.env.DATABASE_URL?.trim();
+
+  if (!databaseUrl) {
     return null;
   }
 
-  return createClient(supabaseUrl, supabaseSecretKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-    },
-  });
+  return neon(databaseUrl);
 }
 
 function parseBody(body) {
@@ -60,7 +61,7 @@ function parseBody(body) {
   }
 }
 
-function validateScorePayload(body) {
+export function validateScorePayload(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { error: "Invalid request body" };
   }
@@ -87,7 +88,7 @@ function validateScorePayload(body) {
 function publicLeaderboard(rows = []) {
   return rows.map((row) => ({
     playerName: row.player_name,
-    score: row.score,
+    score: Number(row.score),
   }));
 }
 
@@ -95,85 +96,89 @@ function sendJson(res, status, body) {
   res.status(status).json(body);
 }
 
-async function getLeaderboard(supabase) {
-  return supabase
-    .from(TABLE_NAME)
-    .select("player_name, score")
-    .order("score", { ascending: false })
-    .order("created_at", { ascending: true })
-    .limit(3);
+async function getLeaderboard(sql) {
+  return sql`
+    SELECT player_name, score
+    FROM snake_scores
+    ORDER BY score DESC, created_at ASC
+    LIMIT 3
+  `;
 }
 
-export default async function handler(req, res) {
-  res.setHeader("Cache-Control", "no-store");
+async function insertScore(sql, playerName, score) {
+  return sql`
+    INSERT INTO snake_scores (player_name, score)
+    VALUES (${playerName}, ${score})
+  `;
+}
 
-  if (req.method !== "GET" && req.method !== "POST") {
-    return sendJson(res, 405, { error: "Method not allowed" });
-  }
+export function createSnakeHandler({ sqlClient } = {}) {
+  return async function handler(req, res) {
+    res.setHeader("Cache-Control", "no-store");
 
-  if (req.method === "POST") {
-    const body = parseBody(req.body);
-    const payload = validateScorePayload(body);
-
-    if (payload.error) {
-      return sendJson(res, 400, { error: payload.error });
+    if (req.method !== "GET" && req.method !== "POST") {
+      return sendJson(res, 405, { error: "Method not allowed" });
     }
 
-    if (isRateLimited(getClientIp(req))) {
-      return sendJson(res, 429, { error: "Too many score submissions. Please try again soon." });
+    if (req.method === "POST") {
+      const body = parseBody(req.body);
+      const payload = validateScorePayload(body);
+
+      if (payload.error) {
+        return sendJson(res, 400, { error: payload.error });
+      }
+
+      if (isRateLimited(getClientIp(req))) {
+        return sendJson(res, 429, { error: "Too many score submissions. Please try again soon." });
+      }
+
+      const sql = getSqlClient(sqlClient);
+
+      if (!sql) {
+        console.error("[snake] Neon DATABASE_URL environment variable is missing");
+        return sendJson(res, 503, { error: "Leaderboard unavailable" });
+      }
+
+      try {
+        await insertScore(sql, payload.playerName, payload.score);
+      } catch (insertError) {
+        console.error("[snake] score insert failed", {
+          message: insertError?.message,
+          code: insertError?.code,
+        });
+        return sendJson(res, 502, { error: "Score could not be submitted" });
+      }
+
+      try {
+        const rows = await getLeaderboard(sql);
+        return sendJson(res, 201, { leaderboard: publicLeaderboard(rows) });
+      } catch (error) {
+        console.error("[snake] leaderboard refresh failed", {
+          message: error?.message,
+          code: error?.code,
+        });
+        return sendJson(res, 200, { leaderboard: [] });
+      }
     }
 
-    const supabase = getSupabaseClient();
+    const sql = getSqlClient(sqlClient);
 
-    if (!supabase) {
-      console.error("[snake] Supabase environment variables are missing");
+    if (!sql) {
+      console.error("[snake] Neon DATABASE_URL environment variable is missing");
       return sendJson(res, 503, { error: "Leaderboard unavailable" });
     }
 
-    const { error: insertError } = await supabase
-      .from(TABLE_NAME)
-      .insert({
-        player_name: payload.playerName,
-        score: payload.score,
+    try {
+      const rows = await getLeaderboard(sql);
+      return sendJson(res, 200, { leaderboard: publicLeaderboard(rows) });
+    } catch (error) {
+      console.error("[snake] leaderboard fetch failed", {
+        message: error?.message,
+        code: error?.code,
       });
-
-    if (insertError) {
-      console.error("[snake] score insert failed", {
-        message: insertError.message,
-        code: insertError.code,
-      });
-      return sendJson(res, 502, { error: "Score could not be submitted" });
+      return sendJson(res, 502, { error: "Leaderboard unavailable" });
     }
-
-    const { data, error } = await getLeaderboard(supabase);
-
-    if (error) {
-      console.error("[snake] leaderboard refresh failed", {
-        message: error.message,
-        code: error.code,
-      });
-      return sendJson(res, 200, { leaderboard: [] });
-    }
-
-    return sendJson(res, 201, { leaderboard: publicLeaderboard(data) });
-  }
-
-  const supabase = getSupabaseClient();
-
-  if (!supabase) {
-    console.error("[snake] Supabase environment variables are missing");
-    return sendJson(res, 503, { error: "Leaderboard unavailable" });
-  }
-
-  const { data, error } = await getLeaderboard(supabase);
-
-  if (error) {
-    console.error("[snake] leaderboard fetch failed", {
-      message: error.message,
-      code: error.code,
-    });
-    return sendJson(res, 502, { error: "Leaderboard unavailable" });
-  }
-
-  return sendJson(res, 200, { leaderboard: publicLeaderboard(data) });
+  };
 }
+
+export default createSnakeHandler();
