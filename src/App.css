@@ -2002,3 +2002,773 @@ html.theme-revealing::view-transition-new(root) { animation: themeReveal 530ms v
   letter-spacing: -0.045em;
   font-weight: 650;
 }
+
+/* ==========================================================================
+   STACK THE BLOCKS — Monochrome Pixel Arcade (/play)
+   ========================================================================== */
+
+.stack-page {
+  --arcade-bg: #f7f5f0;
+  --arcade-card: #ffffff;
+  --arcade-border: #181818;
+  --arcade-muted: #66635b;
+  --arcade-rule: #dedbd2;
+  --arcade-pill-bg: #fcfbf8;
+  padding-block: clamp(28px, 4.5vw, 64px);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html[data-theme="dark"] .stack-page {
+  --arcade-bg: #121216;
+  --arcade-card: #17171c;
+  --arcade-border: #e4e4e7;
+  --arcade-muted: #9c9ca6;
+  --arcade-rule: #2c2c35;
+  --arcade-pill-bg: #141419;
+}
+
+.stack-container {
+  width: min(1040px, calc(100% - 40px));
+}
+
+.stack-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px 32px;
+  margin-bottom: clamp(22px, 3vw, 32px);
+}
+
+.stack-brand {
+  display: flex;
+  align-items: flex-start;
+  gap: clamp(14px, 2vw, 20px);
+  min-width: 0;
+}
+
+.stack-pixel-icon {
+  flex: 0 0 auto;
+  width: clamp(54px, 6vw, 68px);
+  height: auto;
+  margin-top: 4px;
+  shape-rendering: crispEdges;
+}
+
+.stack-pixel-icon .pixel-stroke {
+  fill: var(--arcade-border);
+}
+
+.stack-pixel-icon .pixel-fill {
+  fill: var(--arcade-card);
+}
+
+.stack-pixel-icon .pixel-shade {
+  fill: var(--arcade-rule);
+}
+
+.stack-pixel-icon .stack-icon-sparkles rect {
+  fill: var(--arcade-border);
+}
+
+.stack-brand-copy {
+  min-width: 0;
+}
+
+.stack-kicker {
+  margin-bottom: 6px;
+}
+
+.stack-main-title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: clamp(24px, 3.2vw, 36px);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+.stack-subtitle {
+  margin: 8px 0 0;
+  color: var(--arcade-muted);
+  font-family: var(--font-mono);
+  font-size: clamp(11px, 1.1vw, 13px);
+  line-height: 1.45;
+}
+
+.stack-stats-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(108px, 130px));
+  gap: 14px;
+}
+
+.stack-stat-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  border: 2px solid var(--arcade-border);
+  border-radius: 12px;
+  background: var(--arcade-pill-bg);
+  text-align: center;
+  transition: transform 180ms var(--ease), background-color 180ms var(--ease);
+}
+
+.stack-stat-pill.is-popping {
+  animation: stackScorePop 220ms var(--ease) both;
+}
+
+.stack-stat-pill.is-best-popping {
+  animation: stackBestPop 360ms var(--ease) both;
+}
+
+.stack-stat-label {
+  color: var(--arcade-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.stack-stat-value {
+  display: block;
+  margin-top: 2px;
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: clamp(24px, 2.8vw, 32px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+}
+
+.stack-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(260px, 330px);
+  gap: clamp(22px, 3vw, 32px);
+  align-items: start;
+}
+
+.stack-stage-column,
+.stack-sidebar-column {
+  min-width: 0;
+}
+
+.stack-stage-column {
+  display: grid;
+  gap: 14px;
+}
+
+.stack-stage-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 360 / 400;
+  max-height: 540px;
+  overflow: hidden;
+  border: 2px solid var(--arcade-border);
+  border-radius: 14px;
+  background: var(--arcade-bg);
+  touch-action: manipulation;
+}
+
+.stack-stage-frame.is-playing {
+  cursor: pointer;
+}
+
+.stack-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.stack-hud-hint {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border: 1px solid var(--arcade-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--arcade-card) 88%, transparent);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.stack-overlay-card {
+  position: absolute;
+  inset: 14px;
+  z-index: 3;
+  margin: auto;
+  width: min(330px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: clamp(18px, 3vw, 26px) clamp(16px, 2.5vw, 24px);
+  border: 2px solid var(--arcade-border);
+  border-radius: 14px;
+  background: var(--arcade-card);
+  text-align: center;
+  animation: stackCardIn 240ms var(--ease) both;
+}
+
+.stack-overlay-title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: clamp(22px, 3vw, 28px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+.stack-overlay-subtitle {
+  margin: 0;
+  max-width: 26ch;
+  color: var(--arcade-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.stack-name-input {
+  width: min(240px, 100%);
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 2px solid var(--arcade-border);
+  border-radius: 8px;
+  outline: 0;
+  background: var(--arcade-bg);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: center;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.stack-name-input::placeholder {
+  color: var(--arcade-muted);
+  opacity: 0.75;
+}
+
+.stack-inline-error {
+  margin: 0;
+  color: var(--arcade-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.stack-gameover-metrics {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin-block: 2px;
+}
+
+.stack-gameover-score {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: clamp(32px, 5vw, 42px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.stack-gameover-best {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: clamp(20px, 3vw, 26px);
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.stack-rank-badge {
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--arcade-border);
+  border-radius: 999px;
+  background: var(--arcade-bg);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.stack-gameover-actions {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.stack-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 2px solid var(--arcade-border);
+  border-radius: 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform 140ms var(--ease), opacity 140ms var(--ease);
+}
+
+.stack-btn:active {
+  transform: translateY(1px);
+}
+
+.stack-btn-primary {
+  background: var(--arcade-border);
+  color: var(--arcade-card);
+}
+
+.stack-btn-outline {
+  background: var(--arcade-card);
+  color: var(--foreground);
+}
+
+.stack-btn-icon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+.stack-mobile-controls {
+  display: none;
+}
+
+.stack-sidebar-column {
+  display: grid;
+  gap: 20px;
+}
+
+.stack-card {
+  padding: 20px 22px;
+  border: 2px solid var(--arcade-border);
+  border-radius: 14px;
+  background: var(--arcade-card);
+}
+
+.stack-card-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stack-card-header-between {
+  justify-content: space-between;
+}
+
+.stack-card-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stack-card-header h2 {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.stack-inline-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+}
+
+.stack-guide-trigger {
+  padding: 4px 8px;
+  border: 1px solid var(--arcade-border);
+  border-radius: 6px;
+  background: var(--arcade-bg);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.stack-card-divider {
+  height: 1px;
+  width: 100%;
+  margin: 14px 0;
+  background: var(--arcade-rule);
+}
+
+.stack-card-status {
+  margin: 0;
+  color: var(--arcade-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.stack-leaderboard-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stack-leaderboard-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--arcade-rule);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.stack-leaderboard-row:first-child {
+  padding-top: 2px;
+}
+
+.stack-leaderboard-row:last-child {
+  padding-bottom: 2px;
+  border-bottom: 0;
+}
+
+.stack-rank-num {
+  color: var(--foreground);
+  font-weight: 700;
+}
+
+.stack-rank-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.stack-rank-empty {
+  color: var(--arcade-muted);
+  font-weight: 400;
+}
+
+.stack-rank-score {
+  color: var(--arcade-muted);
+  font-weight: 700;
+}
+
+.stack-howto-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+/* How to Play Visual Modal (Matches Reference Center Card) */
+.stack-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(12, 12, 15, 0.56);
+  animation: fadeIn 160ms var(--ease) both;
+}
+
+.stack-modal-card {
+  position: relative;
+  width: min(380px, 100%);
+  padding: 28px 24px 24px;
+  border: 2px solid var(--arcade-border);
+  border-radius: 16px;
+  background: var(--arcade-card);
+  text-align: center;
+  animation: stackCardIn 220ms var(--ease) both;
+}
+
+@keyframes stackScorePop {
+  0% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(1.08) translateY(-2px);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes stackBestPop {
+  0% {
+    transform: scale(1);
+  }
+  36% {
+    transform: scale(1.11) translateY(-3px);
+  }
+  70% {
+    transform: scale(0.98);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes stackCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.stack-modal-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.stack-modal-title {
+  margin: 0 0 18px;
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.stack-modal-diagram {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 20px;
+  padding: 16px 12px;
+  border: 1px solid var(--arcade-rule);
+  border-radius: 10px;
+  background: var(--arcade-bg);
+  font-family: var(--font-mono);
+}
+
+.diagram-moving {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.diagram-bracket,
+.diagram-arrow,
+.diagram-spark {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.diagram-block {
+  display: block;
+  width: 58px;
+  height: 14px;
+  border: 2px solid var(--arcade-border);
+  background: var(--arcade-card);
+}
+
+.diagram-tower {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.stack-modal-steps {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 22px;
+  padding: 0;
+  list-style: none;
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+/* Tablet Layout (641px - 900px) */
+@media (max-width: 900px) {
+  .stack-main-grid {
+    grid-template-columns: 1fr;
+    max-width: 640px;
+    margin-inline: auto;
+  }
+
+  .stack-topbar {
+    max-width: 640px;
+    margin-inline: auto;
+  }
+
+  .stack-stage-frame {
+    max-height: 480px;
+  }
+}
+
+/* Mobile Layout (<= 640px) — Strictly ordered:
+   1. Title & description
+   2. Score & Personal Best side-by-side
+   3. Game canvas
+   4. Play / Replay controls
+   5. Top 3 leaderboard
+   6. Compact How to Play section */
+@media (max-width: 640px) {
+  .stack-page {
+    padding-block: 18px 40px;
+  }
+
+  .stack-container {
+    width: min(100% - 28px, 480px);
+  }
+
+  .stack-topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+
+  .stack-brand {
+    align-items: center;
+    gap: 12px;
+  }
+
+  .stack-pixel-icon {
+    width: 48px;
+    margin-top: 0;
+  }
+
+  .stack-kicker {
+    display: none;
+  }
+
+  .stack-main-title {
+    font-size: clamp(20px, 6vw, 25px);
+  }
+
+  .stack-subtitle {
+    margin-top: 4px;
+    font-size: 11px;
+  }
+
+  .stack-stats-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+  }
+
+  .stack-stat-pill {
+    padding: 8px 12px;
+    border-radius: 10px;
+  }
+
+  .stack-stat-value {
+    font-size: clamp(22px, 6.5vw, 28px);
+  }
+
+  .stack-main-grid {
+    gap: 16px;
+  }
+
+  .stack-stage-column {
+    gap: 12px;
+  }
+
+  .stack-stage-frame {
+    aspect-ratio: 360 / 380;
+    max-height: 400px;
+    border-radius: 12px;
+  }
+
+  .stack-overlay-card {
+    inset: 10px;
+    width: calc(100% - 20px);
+    padding: 16px 14px;
+    gap: 8px;
+  }
+
+  .stack-overlay-card .stack-pixel-icon {
+    width: 44px;
+  }
+
+  .stack-gameover-score {
+    font-size: 28px;
+  }
+
+  .stack-gameover-best {
+    font-size: 20px;
+  }
+
+  .stack-mobile-controls {
+    display: block;
+  }
+
+  .stack-card {
+    padding: 16px;
+    border-radius: 12px;
+  }
+
+  .stack-howto-list {
+    font-size: 11px;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 340px) {
+  .stack-container {
+    width: calc(100% - 20px);
+  }
+
+  .stack-stage-frame {
+    aspect-ratio: 1 / 1;
+  }
+}

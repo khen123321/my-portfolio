@@ -34,3 +34,27 @@ CREATE TABLE IF NOT EXISTS snake_scores (
 -- ORDER BY score DESC, created_at ASC LIMIT 3
 CREATE INDEX IF NOT EXISTS idx_snake_scores_leaderboard
   ON snake_scores (score DESC, created_at ASC);
+
+-- =============================================================================
+-- Neon PostgreSQL Schema: Stack the Blocks Leaderboard (stack_scores)
+-- =============================================================================
+-- Purpose:
+--   Dedicated global Top 3 leaderboard table for the Stack the Blocks pixel-art
+--   arcade game on /play (served by /api/stack), keeping historical snake_scores
+--   records completely isolated.
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS stack_scores (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  player_name TEXT NOT NULL CHECK (
+    char_length(btrim(player_name)) BETWEEN 1 AND 16
+    AND player_name ~ '^[A-Za-z0-9 _.-]{1,16}$'
+  ),
+  score INTEGER NOT NULL CHECK (score >= 0 AND score <= 500),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Composite index matching the exact Stack the Blocks Top 3 query:
+-- ORDER BY score DESC, created_at ASC LIMIT 3
+CREATE INDEX IF NOT EXISTS idx_stack_scores_leaderboard
+  ON stack_scores (score DESC, created_at ASC);
