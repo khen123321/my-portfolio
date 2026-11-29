@@ -662,9 +662,17 @@ function LeaderboardCard({ leaderboard, leaderboardError, isLoading }) {
         <h2>TOP 3</h2>
       </header>
       <div className="stack-card-divider" aria-hidden="true" />
-      {leaderboardError ? (
+      {isLoading ? (
         <p className="stack-card-status" role="status">
+          Loading leaderboard...
+        </p>
+      ) : leaderboardError ? (
+        <p className="stack-card-status stack-card-status-error" role="status">
           {leaderboardError}
+        </p>
+      ) : leaderboard.length === 0 ? (
+        <p className="stack-card-status" role="status">
+          No scores yet. Be the first to set a record!
         </p>
       ) : (
         <ol className="stack-leaderboard-list">
@@ -681,9 +689,7 @@ function LeaderboardCard({ leaderboard, leaderboardError, isLoading }) {
                   </>
                 ) : (
                   <>
-                    <strong className="stack-rank-name stack-rank-empty">
-                      {isLoading ? "loading..." : "---"}
-                    </strong>
+                    <strong className="stack-rank-name stack-rank-empty">---</strong>
                     <span className="stack-rank-score">-</span>
                   </>
                 )}
@@ -804,14 +810,19 @@ export default function Play() {
         headers: { Accept: "application/json" },
       });
 
-      if (!response.ok) {
+      const contentType = response.headers.get("content-type") || "";
+      if (!response.ok || !contentType.includes("application/json")) {
         throw new Error(`HTTP ${response.status}`);
       }
 
       const data = await response.json();
-      setLeaderboard(Array.isArray(data.leaderboard) ? data.leaderboard : []);
+      if (!Array.isArray(data?.leaderboard)) {
+        throw new Error("Invalid leaderboard payload");
+      }
+
+      setLeaderboard(data.leaderboard);
     } catch {
-      setLeaderboardError("Global leaderboard offline — local play active.");
+      setLeaderboardError("Leaderboard temporarily unavailable.");
     } finally {
       setIsLeaderboardLoading(false);
     }
@@ -1059,18 +1070,19 @@ export default function Play() {
           signal: controller.signal,
         });
 
-        if (!response.ok) {
+        const contentType = response.headers.get("content-type") || "";
+        if (!response.ok || !contentType.includes("application/json")) {
           throw new Error(`HTTP ${response.status}`);
         }
 
         const data = await response.json();
-        if (Array.isArray(data.leaderboard)) {
+        if (Array.isArray(data?.leaderboard)) {
           setLeaderboard(data.leaderboard);
           setLeaderboardError("");
         }
       } catch (error) {
         if (error.name !== "AbortError") {
-          setSubmitError("Global leaderboard offline — local best saved.");
+          setSubmitError("Leaderboard temporarily unavailable.");
         }
       }
     }
