@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import {
   BLOCK_HEIGHT,
@@ -11,11 +12,18 @@ import {
   startNewRound,
   stepGameFrame,
 } from "../games/stackEngine.js";
+import {
+  isGameplayPaused,
+  isValidPlayerName,
+  MAX_NAME_LENGTH,
+  normalizePlayerName,
+  resolveStartGameIntent,
+  TUTORIAL_ACK_KEY,
+} from "../games/stackUiFlow.js";
 
-const MAX_NAME_LENGTH = 16;
-const NAME_PATTERN = /^[A-Za-z0-9 _.-]{1,16}$/;
 const PERSONAL_BEST_KEY = "kjv_stack_personal_best";
 const SAVED_NICKNAME_KEY = "kjv_stack_nickname";
+const MODAL_EXIT_MS = 170;
 
 const SKYLINE_FAR = [
   { x: 4, w: 26, h: 86 },
@@ -55,18 +63,12 @@ const PIXEL_CLOUDS = [
   { x: 64, y: 158, scale: 0.78, speed: 5.4, parallax: 0.12 },
 ];
 
-function normalizeName(value) {
-  return String(value || "").trim().replace(/\s+/g, " ");
-}
-
-function isValidName(value) {
-  const normalized = normalizeName(value);
-  return (
-    normalized.length > 0 &&
-    normalized.length <= MAX_NAME_LENGTH &&
-    NAME_PATTERN.test(normalized)
-  );
-}
+const GUIDE_STEPS = [
+  { num: "01", title: "WATCH", copy: "A block moves from side to side." },
+  { num: "02", title: "DROP", copy: "Tap, click, or press Space to place it." },
+  { num: "03", title: "ALIGN", copy: "Line up each block with the tower below it." },
+  { num: "04", title: "STACK", copy: "Build the tallest tower possible." },
+];
 
 function getStoredBest() {
   if (typeof window === "undefined") return 0;
@@ -85,6 +87,24 @@ function getStoredNickname() {
     return window.localStorage.getItem(SAVED_NICKNAME_KEY) || "";
   } catch {
     return "";
+  }
+}
+
+function getSessionTutorialSeen() {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.sessionStorage.getItem(TUTORIAL_ACK_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function markSessionTutorialSeen() {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(TUTORIAL_ACK_KEY, "true");
+  } catch {
+    // Ignore storage errors in restricted environments
   }
 }
 
@@ -157,21 +177,18 @@ function drawPixelCloud(ctx, x, y, scale, palette) {
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
 
-  // Outer pixel silhouette border
   ctx.fillStyle = palette.cloudBorder;
   ctx.fillRect(Math.round(8 * s), Math.round(10 * s), Math.round(48 * s), Math.round(14 * s));
   ctx.fillRect(Math.round(16 * s), Math.round(4 * s), Math.round(18 * s), Math.round(10 * s));
   ctx.fillRect(Math.round(30 * s), Math.round(6 * s), Math.round(16 * s), Math.round(8 * s));
   ctx.fillRect(Math.round(4 * s), Math.round(14 * s), Math.round(56 * s), Math.round(8 * s));
 
-  // Cloud inner fill
   ctx.fillStyle = palette.cloudFill;
   ctx.fillRect(Math.round(10 * s), Math.round(12 * s), Math.round(44 * s), Math.round(10 * s));
   ctx.fillRect(Math.round(18 * s), Math.round(6 * s), Math.round(14 * s), Math.round(8 * s));
   ctx.fillRect(Math.round(32 * s), Math.round(8 * s), Math.round(12 * s), Math.round(6 * s));
   ctx.fillRect(Math.round(6 * s), Math.round(15 * s), Math.round(52 * s), Math.round(5 * s));
 
-  // Lower pixel shading
   ctx.fillStyle = palette.cloudShadow;
   ctx.fillRect(Math.round(8 * s), Math.round(19 * s), Math.round(48 * s), Math.round(3 * s));
 
@@ -184,14 +201,12 @@ function drawSkylineAndGround(ctx, palette, cameraY, ambientSec, reducedMotion) 
   const nearParallaxY = Math.round(Math.min(72, cameraY * 0.25));
   const groundOffset = Math.round(Math.min(96, cameraY * 0.45));
 
-  // Far parallax skyline layer
   ctx.fillStyle = palette.skylineFar;
   for (const b of SKYLINE_FAR) {
     const topY = groundTop - b.h + farParallaxY;
     ctx.fillRect(b.x, topY, b.w, b.h + 20);
   }
 
-  // Near city skyline silhouette with gentle window-light cycle
   const windowCycle = reducedMotion ? 0 : Math.floor(ambientSec * 0.85);
   for (const b of SKYLINE_NEAR) {
     const topY = groundTop - b.h + nearParallaxY;
@@ -211,7 +226,6 @@ function drawSkylineAndGround(ctx, palette, cameraY, ambientSec, reducedMotion) 
 
   const visibleGroundTop = groundTop + groundOffset;
   if (visibleGroundTop < STAGE_HEIGHT + 12) {
-    // Pixel grass tufts on ground line
     ctx.fillStyle = palette.fg;
     const tufts = [22, 326];
     for (const tx of tufts) {
@@ -222,11 +236,9 @@ function drawSkylineAndGround(ctx, palette, cameraY, ambientSec, reducedMotion) 
       ctx.fillRect(tx + 5, visibleGroundTop - 9, 2, 3);
     }
 
-    // Ground fill
     ctx.fillStyle = palette.groundFill;
     ctx.fillRect(0, visibleGroundTop, STAGE_WIDTH, STAGE_HEIGHT - visibleGroundTop + 20);
 
-    // Ground pixel dotted pattern
     ctx.fillStyle = palette.groundDot;
     for (let gy = visibleGroundTop + 6; gy < STAGE_HEIGHT - 2; gy += 6) {
       const offset = Math.floor((gy - visibleGroundTop) / 6) % 2 === 0 ? 4 : 7;
@@ -235,7 +247,6 @@ function drawSkylineAndGround(ctx, palette, cameraY, ambientSec, reducedMotion) 
       }
     }
 
-    // Crisp double pixel horizon line
     ctx.fillStyle = palette.fg;
     ctx.fillRect(0, visibleGroundTop, STAGE_WIDTH, 2);
     ctx.fillRect(0, visibleGroundTop + 4, STAGE_WIDTH, 1);
@@ -261,11 +272,9 @@ function drawPixelBlock(ctx, x, y, width, height, texture, palette, options = {}
     ctx.translate(-cx, -by);
   }
 
-  // Outer crisp pixel border
   ctx.fillStyle = palette.fg;
   ctx.fillRect(rx, ry, rw, rh);
 
-  // Inner block body
   const innerX = rx + 2;
   const innerY = ry + 2;
   const innerW = Math.max(1, rw - 4);
@@ -274,7 +283,6 @@ function drawPixelBlock(ctx, x, y, width, height, texture, palette, options = {}
   ctx.fillStyle = palette.blockFill;
   ctx.fillRect(innerX, innerY, innerW, innerH);
 
-  // Right and bottom inner shadow bevel
   const shadeW = Math.min(5, Math.max(2, Math.floor(innerW * 0.08)));
   ctx.fillStyle = palette.blockShade;
   if (innerW > shadeW + 2) {
@@ -282,7 +290,6 @@ function drawPixelBlock(ctx, x, y, width, height, texture, palette, options = {}
   }
   ctx.fillRect(innerX, innerY + innerH - 3, innerW, 3);
 
-  // Pixel dither texture inside block
   ctx.fillStyle = palette.blockPattern;
   const patternW = Math.max(0, innerW - shadeW - 2);
   const patternH = Math.max(0, innerH - 5);
@@ -306,7 +313,6 @@ function drawPixelBlock(ctx, x, y, width, height, texture, palette, options = {}
       }
     }
   } else {
-    // "dots"
     for (let py = 3; py < patternH; py += 4) {
       const rowShift = (py / 4) % 2 === 0 ? 3 : 5;
       for (let px = rowShift; px < patternW; px += 6) {
@@ -315,7 +321,6 @@ function drawPixelBlock(ctx, x, y, width, height, texture, palette, options = {}
     }
   }
 
-  // Subtle landing highlight flash on perfect alignment
   if (flashAmount > 0.02) {
     ctx.globalAlpha = alpha * Math.min(0.45, flashAmount * 0.5);
     ctx.fillStyle = palette.perfectFlash;
@@ -335,13 +340,11 @@ function drawMotionBrackets(ctx, block, y, palette, alpha = 1) {
   if (alpha < 1) ctx.globalAlpha = alpha;
   ctx.fillStyle = palette.fg;
 
-  // Left motion bars: | |
   if (rx > 16) {
     ctx.fillRect(rx - 10, ry + 3, 3, rh - 6);
     ctx.fillRect(rx - 16, ry + 7, 2, rh - 14);
   }
 
-  // Right motion bars: | |
   if (rx + rw < STAGE_WIDTH - 16) {
     ctx.fillRect(rx + rw + 7, ry + 3, 3, rh - 6);
     ctx.fillRect(rx + rw + 14, ry + 7, 2, rh - 14);
@@ -362,7 +365,6 @@ function drawParticles(ctx, particles, groundTop, cameraY, palette) {
     ctx.fillStyle = palette.fg;
 
     if (p.kind === "cross") {
-      // Crisp 5x5 pixel star/cross sparkle
       ctx.fillRect(px - 2, py, 5, 1);
       ctx.fillRect(px, py - 2, 1, 5);
     } else {
@@ -380,11 +382,9 @@ function renderGameStage(ctx, state, ambientSec = 0, reducedMotion = false) {
   ctx.save();
   ctx.clearRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
 
-  // Sky background
   ctx.fillStyle = palette.bg;
   ctx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
 
-  // Subtle screen shake on miss impact
   if (!reducedMotion && state.shakeTime > 0) {
     const intensity = (state.shakeTime / 0.24) * (state.shakeMagnitude || 3);
     const shakeX = Math.round(Math.sin(ambientSec * 90) * intensity);
@@ -392,7 +392,6 @@ function renderGameStage(ctx, state, ambientSec = 0, reducedMotion = false) {
     ctx.translate(shakeX, shakeY);
   }
 
-  // Drifting pixel clouds with gentle vertical camera parallax
   for (const cloud of PIXEL_CLOUDS) {
     const drift = reducedMotion ? 0 : ambientSec * cloud.speed;
     const span = STAGE_WIDTH + 90;
@@ -401,12 +400,10 @@ function renderGameStage(ctx, state, ambientSec = 0, reducedMotion = false) {
     drawPixelCloud(ctx, wrappedX, parallaxY, cloud.scale, palette);
   }
 
-  // Parallax skyline & ground platform
   drawSkylineAndGround(ctx, palette, cameraY, ambientSec, reducedMotion);
 
   const groundTop = STAGE_HEIGHT - GROUND_HEIGHT;
 
-  // Stacked tower blocks (with landing squash/bounce and perfect flash on top block)
   for (const block of state.stack) {
     const blockY = groundTop - (block.level + 1) * BLOCK_HEIGHT + cameraY;
     if (blockY > STAGE_HEIGHT + BLOCK_HEIGHT || blockY + BLOCK_HEIGHT < -BLOCK_HEIGHT) {
@@ -441,7 +438,6 @@ function renderGameStage(ctx, state, ambientSec = 0, reducedMotion = false) {
     });
   }
 
-  // Expanding pixel ring wave on perfect landing impact
   if (!reducedMotion && state.landingImpact && state.landingImpact.isPerfect) {
     const imp = state.landingImpact;
     const t = Math.min(1, imp.elapsedSec / imp.durationSec);
@@ -461,7 +457,6 @@ function renderGameStage(ctx, state, ambientSec = 0, reducedMotion = false) {
     ctx.restore();
   }
 
-  // Falling overhang debris with subtle tumble rotation
   for (const piece of state.debris) {
     const baseLevelY = groundTop - (piece.level + 1) * BLOCK_HEIGHT + cameraY;
     const pieceY = baseLevelY + piece.offsetY;
@@ -480,10 +475,8 @@ function renderGameStage(ctx, state, ambientSec = 0, reducedMotion = false) {
     );
   }
 
-  // Pixel sparkles & trim crumb particles
   drawParticles(ctx, state.particles, groundTop, cameraY, palette);
 
-  // Active descending block (115ms drop transition before landing impact)
   if (state.droppingBlock) {
     const { moving, progress } = state.droppingBlock;
     const topBlock = state.stack[state.stack.length - 1];
@@ -492,7 +485,6 @@ function renderGameStage(ctx, state, ambientSec = 0, reducedMotion = false) {
     const targetY = groundTop - (moving.level + 1) * BLOCK_HEIGHT + cameraY;
     const currentY = startY + (targetY - startY) * progress;
 
-    // Subtle vertical speed lines trailing above the descending block
     if (!reducedMotion && progress > 0.12) {
       ctx.save();
       ctx.globalAlpha = (1 - progress) * 0.45;
@@ -514,7 +506,6 @@ function renderGameStage(ctx, state, ambientSec = 0, reducedMotion = false) {
       palette,
     );
   } else if (state.status === "playing" && state.movingBlock) {
-    // Active horizontally moving block above the tower
     const topBlock = state.stack[state.stack.length - 1];
     const topBlockY = groundTop - (topBlock.level + 1) * BLOCK_HEIGHT + cameraY;
     const baseMovingY = Math.max(44, topBlockY - BLOCK_HEIGHT - DROP_GAP);
@@ -536,7 +527,6 @@ function renderGameStage(ctx, state, ambientSec = 0, reducedMotion = false) {
     drawMotionBrackets(ctx, state.movingBlock, movingY, palette, entryAlpha);
   }
 
-  // Quick READY -> GO! round start indicator
   if (state.introBanner) {
     const t = Math.min(1, state.introBanner.elapsedSec / state.introBanner.durationSec);
     const fade = t < 0.7 ? 1 : (1 - t) / 0.3;
@@ -551,7 +541,6 @@ function renderGameStage(ctx, state, ambientSec = 0, reducedMotion = false) {
     ctx.restore();
   }
 
-  // Perfect stack celebration indicator
   if (state.perfectNotice) {
     const durationSec = state.perfectNotice.durationSec || 0.85;
     const progress = Math.min(1, (state.perfectNotice.elapsedSec || 0) / durationSec);
@@ -594,15 +583,12 @@ function PixelStackIcon({ withSparkles = false }) {
           <rect x="55" y="20" width="2" height="2" />
         </g>
       )}
-      {/* Top small block */}
       <rect className="pixel-stroke" x="23" y="6" width="18" height="11" rx="1" />
       <rect className="pixel-fill" x="25" y="8" width="14" height="7" />
       <rect className="pixel-shade" x="36" y="8" width="3" height="7" />
-      {/* Middle block */}
       <rect className="pixel-stroke" x="15" y="19" width="34" height="12" rx="1" />
       <rect className="pixel-fill" x="17" y="21" width="30" height="8" />
       <rect className="pixel-shade" x="43" y="21" width="4" height="8" />
-      {/* Base block */}
       <rect className="pixel-stroke" x="7" y="33" width="50" height="13" rx="1" />
       <rect className="pixel-fill" x="9" y="35" width="46" height="9" />
       <rect className="pixel-shade" x="50" y="35" width="5" height="9" />
@@ -621,12 +607,12 @@ function PixelTrophyIcon() {
   );
 }
 
-function PixelInfoIcon() {
+function PixelQuestionIcon() {
   return (
     <svg className="stack-inline-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path
         fill="currentColor"
-        d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8Zm-1-5h2v2h-2Zm0-8h2v6h-2Z"
+        d="M6 3h12v2h2v14h-2v2H6v-2H4V5h2V3Zm0 2v14h12V5H6Zm3 3h6v2h1v3h-2v1h-2v2h-2v-3h2v-1h1v-2H9V8Zm2 8h2v2h-2v-2Z"
       />
     </svg>
   );
@@ -654,102 +640,240 @@ function PixelHomeIcon() {
   );
 }
 
-function LeaderboardCard({ leaderboard, leaderboardError, isLoading }) {
-  return (
-    <section className="stack-card stack-leaderboard-card" aria-label="Global Top 3 Leaderboard">
-      <header className="stack-card-header">
-        <PixelTrophyIcon />
-        <h2>TOP 3</h2>
-      </header>
-      <div className="stack-card-divider" aria-hidden="true" />
-      {isLoading ? (
-        <p className="stack-card-status" role="status">
-          Loading leaderboard...
-        </p>
-      ) : leaderboardError ? (
-        <p className="stack-card-status stack-card-status-error" role="status">
-          {leaderboardError}
-        </p>
-      ) : leaderboard.length === 0 ? (
-        <p className="stack-card-status" role="status">
-          No scores yet. Be the first to set a record!
-        </p>
-      ) : (
-        <ol className="stack-leaderboard-list">
-          {[0, 1, 2].map((index) => {
-            const entry = leaderboard[index];
-            const rankLabel = String(index + 1).padStart(2, "0");
-            return (
-              <li key={rankLabel} className="stack-leaderboard-row">
-                <span className="stack-rank-num">{rankLabel}</span>
-                {entry ? (
-                  <>
-                    <strong className="stack-rank-name">{entry.playerName}</strong>
-                    <span className="stack-rank-score">{entry.score}</span>
-                  </>
-                ) : (
-                  <>
-                    <strong className="stack-rank-name stack-rank-empty">---</strong>
-                    <span className="stack-rank-score">-</span>
-                  </>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </section>
-  );
+function useModalDialogBehavior({ isOpen, onDismiss, dialogRef, initialFocusRef }) {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    const previousPaddingRight = document.body.style.paddingRight;
+    const scrollbarWidth = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+    if (scrollbarWidth > 0) {
+      const computedPaddingRight =
+        Number.parseFloat(window.getComputedStyle(document.body).paddingRight) || 0;
+      document.body.style.paddingRight = `${computedPaddingRight + scrollbarWidth}px`;
+    }
+    document.body.style.overflow = "hidden";
+
+    const focusTimer = window.setTimeout(() => {
+      if (initialFocusRef?.current) {
+        initialFocusRef.current.focus();
+      } else {
+        dialogRef.current?.focus();
+      }
+    }, 20);
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onDismiss();
+        return;
+      }
+
+      if (event.key !== "Tab" || !dialogRef.current) return;
+
+      const focusable = dialogRef.current.querySelectorAll(
+        'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusable.length === 0) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.body.style.overflow = previousOverflow;
+      document.body.style.paddingRight = previousPaddingRight;
+      document.removeEventListener("keydown", handleKeyDown, true);
+    };
+  }, [dialogRef, initialFocusRef, isOpen, onDismiss]);
 }
 
-function HowToPlayCard({ onOpenModal }) {
-  return (
-    <section className="stack-card stack-howto-card" aria-label="How to Play">
-      <header className="stack-card-header stack-card-header-between">
-        <div className="stack-card-header-left">
-          <PixelInfoIcon />
-          <h2>HOW TO PLAY</h2>
-        </div>
-        <button
-          type="button"
-          className="stack-guide-trigger"
-          onClick={onOpenModal}
-          aria-label="Open visual How to Play guide"
-        >
-          GUIDE
-        </button>
-      </header>
-      <div className="stack-card-divider" aria-hidden="true" />
-      <ul className="stack-howto-list">
-        <li>Tap, click, or press Space to drop the moving block.</li>
-        <li>Align blocks carefully — overhanging edges are trimmed off.</li>
-        <li>Stack as high as you can to reach the Top 3!</li>
-      </ul>
-    </section>
-  );
-}
+function LeaderboardModal({
+  isClosing,
+  leaderboard,
+  leaderboardError,
+  isLoading,
+  onRetry,
+  onClose,
+}) {
+  const dialogRef = useRef(null);
+  const closeButtonRef = useRef(null);
 
-function HowToPlayModal({ onClose }) {
+  useModalDialogBehavior({
+    isOpen: true,
+    onDismiss: onClose,
+    dialogRef,
+    initialFocusRef: closeButtonRef,
+  });
+
   return (
     <div
-      className="stack-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="stack-howto-modal-title"
-      onClick={onClose}
+      className={`stack-modal-backdrop ${isClosing ? "is-closing" : ""}`}
+      onPointerDown={(event) => {
+        event.stopPropagation();
+      }}
+      onClick={(event) => {
+        event.stopPropagation();
+        onClose();
+      }}
     >
-      <div className="stack-modal-card" onClick={(event) => event.stopPropagation()}>
-        <button
-          type="button"
-          className="stack-modal-close"
-          onClick={onClose}
-          aria-label="Close How to Play guide"
-        >
-          X
-        </button>
-        <h2 id="stack-howto-modal-title" className="stack-modal-title">
-          HOW TO PLAY
-        </h2>
+      <div
+        ref={dialogRef}
+        className={`stack-modal-card stack-leaderboard-modal ${isClosing ? "is-closing" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="stack-leaderboard-modal-title"
+        tabIndex={-1}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="stack-modal-header">
+          <div className="stack-modal-header-title">
+            <PixelTrophyIcon />
+            <h2 id="stack-leaderboard-modal-title" className="stack-modal-title">
+              GLOBAL TOP 3<span className="cursor-mark">_</span>
+            </h2>
+          </div>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="stack-modal-close"
+            onClick={onClose}
+            aria-label="Close global leaderboard"
+          >
+            X
+          </button>
+        </header>
+
+        <div className="stack-card-divider" aria-hidden="true" />
+
+        <div className="stack-modal-body">
+          {isLoading ? (
+            <p className="stack-card-status" role="status">
+              Loading leaderboard...
+            </p>
+          ) : leaderboardError ? (
+            <div className="stack-modal-error-state" role="status">
+              <p className="stack-card-status stack-card-status-error">
+                {leaderboardError}
+              </p>
+              <button
+                type="button"
+                className="stack-btn stack-btn-outline stack-retry-btn"
+                onClick={onRetry}
+              >
+                <PixelReplayIcon />
+                <span>RETRY</span>
+              </button>
+            </div>
+          ) : leaderboard.length === 0 ? (
+            <p className="stack-card-status" role="status">
+              No scores yet. Be the first to set a record!
+            </p>
+          ) : (
+            <ol className="stack-leaderboard-list">
+              {[0, 1, 2].map((index) => {
+                const entry = leaderboard[index];
+                const rankLabel = String(index + 1).padStart(2, "0");
+                return (
+                  <li key={rankLabel} className="stack-leaderboard-row">
+                    <span className="stack-rank-num">{rankLabel}</span>
+                    {entry ? (
+                      <>
+                        <strong className="stack-rank-name">{entry.playerName}</strong>
+                        <span className="stack-rank-score">{entry.score}</span>
+                      </>
+                    ) : (
+                      <>
+                        <strong className="stack-rank-name stack-rank-empty">---</strong>
+                        <span className="stack-rank-score">-</span>
+                      </>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </div>
+
+        <footer className="stack-modal-footer">
+          <button type="button" className="stack-btn stack-btn-outline" onClick={onClose}>
+            CLOSE
+          </button>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+function HowToPlayModal({
+  isClosing,
+  mode,
+  isPlayingGame,
+  onConfirmPlay,
+  onDismiss,
+}) {
+  const dialogRef = useRef(null);
+  const primaryButtonRef = useRef(null);
+
+  useModalDialogBehavior({
+    isOpen: true,
+    onDismiss,
+    dialogRef,
+    initialFocusRef: primaryButtonRef,
+  });
+
+  const isOnboarding = mode === "onboarding";
+  const showCloseCta = !isOnboarding && isPlayingGame;
+
+  return (
+    <div
+      className={`stack-modal-backdrop ${isClosing ? "is-closing" : ""}`}
+      onPointerDown={(event) => {
+        event.stopPropagation();
+      }}
+      onClick={(event) => {
+        event.stopPropagation();
+        onDismiss();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className={`stack-modal-card stack-guide-modal ${isClosing ? "is-closing" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="stack-howto-modal-title"
+        tabIndex={-1}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="stack-modal-header">
+          <div className="stack-modal-header-title">
+            <PixelQuestionIcon />
+            <h2 id="stack-howto-modal-title" className="stack-modal-title">
+              HOW TO PLAY<span className="cursor-mark">_</span>
+            </h2>
+          </div>
+          <button
+            type="button"
+            className="stack-modal-close"
+            onClick={onDismiss}
+            aria-label="Close How to Play guide"
+          >
+            X
+          </button>
+        </header>
+
+        <div className="stack-card-divider" aria-hidden="true" />
 
         <div className="stack-modal-diagram" aria-hidden="true">
           <div className="diagram-moving">
@@ -766,15 +890,34 @@ function HowToPlayModal({ onClose }) {
           </div>
         </div>
 
-        <ol className="stack-modal-steps">
-          <li>1. The block moves left and right across the skyline.</li>
-          <li>2. Tap, click, or press Space to drop it onto the tower.</li>
-          <li>3. Stack the blocks to build the tallest tower!</li>
+        <ol className="stack-guide-steps">
+          {GUIDE_STEPS.map((step) => (
+            <li key={step.num} className="stack-guide-step">
+              <div className="stack-guide-step-head">
+                <span className="stack-guide-step-num">{step.num}</span>
+                <span className="stack-guide-step-sep">&mdash;</span>
+                <strong className="stack-guide-step-title">{step.title}</strong>
+              </div>
+              <p className="stack-guide-step-copy">{step.copy}</p>
+            </li>
+          ))}
         </ol>
 
-        <button type="button" className="stack-btn stack-btn-primary" onClick={onClose}>
-          GOT IT!
-        </button>
+        <div className="stack-perfect-callout">
+          <strong>PERFECT STACK</strong>
+          <p>Align blocks precisely to preserve their full width.</p>
+        </div>
+
+        <footer className="stack-modal-footer">
+          <button
+            ref={primaryButtonRef}
+            type="button"
+            className="stack-btn stack-btn-primary"
+            onClick={isOnboarding ? onConfirmPlay : onDismiss}
+          >
+            {showCloseCta ? "CLOSE" : "GOT IT! \u2014 PLAY"}
+          </button>
+        </footer>
       </div>
     </div>
   );
@@ -791,16 +934,48 @@ export default function Play() {
   const [isLeaderboardLoading, setIsLeaderboardLoading] = useState(true);
   const [leaderboardError, setLeaderboardError] = useState("");
   const [submitError, setSubmitError] = useState("");
-  const [isHowToOpen, setIsHowToOpen] = useState(false);
+  const [hasSeenTutorial, setHasSeenTutorial] = useState(getSessionTutorialSeen);
+
+  // activeModal: null | { type: "leaderboard" | "guide", mode?: "onboarding" | "manual" }
+  const [activeModal, setActiveModal] = useState(null);
+  const [isModalClosing, setIsModalClosing] = useState(false);
 
   const canvasRef = useRef(null);
+  const trophyButtonRef = useRef(null);
+  const guideButtonRef = useRef(null);
+  const startButtonRef = useRef(null);
+  const stageFrameRef = useRef(null);
+  const returnFocusRef = useRef(null);
+  const modalCloseTimerRef = useRef(0);
+  const suppressInputUntilRef = useRef(0);
+
   const gameStateRef = useRef(gameState);
+  const activeModalRef = useRef(activeModal);
   const scoreSubmittedRef = useRef(false);
   const lastFrameTimeRef = useRef(0);
   const ambientTimeRef = useRef(0);
   const prevScoreRef = useRef(0);
 
-  const normalizedPlayerName = normalizeName(playerName);
+  const normalizedPlayerName = normalizePlayerName(playerName);
+  const isPausedByModal = isGameplayPaused({
+    status: gameState.status,
+    activeModal,
+  });
+
+  useEffect(() => {
+    activeModalRef.current = activeModal;
+    // Reset frame clock whenever modal opens/closes so resuming never creates a delta jump
+    lastFrameTimeRef.current = 0;
+  }, [activeModal]);
+
+  useEffect(
+    () => () => {
+      if (modalCloseTimerRef.current) {
+        window.clearTimeout(modalCloseTimerRef.current);
+      }
+    },
+    [],
+  );
 
   const fetchLeaderboard = useCallback(async () => {
     try {
@@ -882,20 +1057,23 @@ export default function Play() {
       }
       const rawDt = (timestamp - lastFrameTimeRef.current) / 1000;
       lastFrameTimeRef.current = timestamp;
-      const dtSeconds = Math.min(0.064, Math.max(0, rawDt));
+
+      const modalOpen = Boolean(activeModalRef.current);
+      const dtSeconds = modalOpen ? 0 : Math.min(0.064, Math.max(0, rawDt));
       ambientTimeRef.current += dtSeconds;
 
       const prev = gameStateRef.current;
       const hasActiveAnimations =
-        prev.status === "playing" ||
-        Boolean(prev.droppingBlock) ||
-        Boolean(prev.landingImpact) ||
-        Boolean(prev.introBanner) ||
-        Boolean(prev.perfectNotice) ||
-        prev.shakeTime > 0 ||
-        prev.debris.length > 0 ||
-        (prev.particles && prev.particles.length > 0) ||
-        Math.abs(prev.targetCameraY - prev.cameraY) > 0.2;
+        !modalOpen &&
+        (prev.status === "playing" ||
+          Boolean(prev.droppingBlock) ||
+          Boolean(prev.landingImpact) ||
+          Boolean(prev.introBanner) ||
+          Boolean(prev.perfectNotice) ||
+          prev.shakeTime > 0 ||
+          prev.debris.length > 0 ||
+          (prev.particles && prev.particles.length > 0) ||
+          Math.abs(prev.targetCameraY - prev.cameraY) > 0.2);
 
       if (hasActiveAnimations) {
         const next = stepGameFrame(prev, dtSeconds, {
@@ -903,7 +1081,6 @@ export default function Play() {
         });
         gameStateRef.current = next;
 
-        // Only trigger a React state sync when logical score or game status changes
         if (next.score !== prev.score || next.status !== prev.status) {
           setGameState(next);
         }
@@ -943,7 +1120,80 @@ export default function Play() {
     };
   }, []);
 
+  const closeModalWithTransition = useCallback((afterClose) => {
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    suppressInputUntilRef.current = performance.now() + 260;
+    lastFrameTimeRef.current = 0;
+
+    if (prefersReducedMotion) {
+      setActiveModal(null);
+      setIsModalClosing(false);
+      afterClose?.();
+      return;
+    }
+
+    setIsModalClosing(true);
+    if (modalCloseTimerRef.current) {
+      window.clearTimeout(modalCloseTimerRef.current);
+    }
+
+    modalCloseTimerRef.current = window.setTimeout(() => {
+      setActiveModal(null);
+      setIsModalClosing(false);
+      lastFrameTimeRef.current = 0;
+      afterClose?.();
+    }, MODAL_EXIT_MS);
+  }, []);
+
+  const openLeaderboardModal = () => {
+    if (activeModal) return;
+    returnFocusRef.current = trophyButtonRef.current;
+    setIsModalClosing(false);
+    setActiveModal({ type: "leaderboard" });
+    fetchLeaderboard();
+  };
+
+  const openManualGuideModal = () => {
+    if (activeModal) return;
+    returnFocusRef.current = guideButtonRef.current;
+    setIsModalClosing(false);
+    setActiveModal({ type: "guide", mode: "manual" });
+  };
+
+  const handleDismissModal = useCallback(() => {
+    const targetFocusEl = returnFocusRef.current;
+    closeModalWithTransition(() => {
+      targetFocusEl?.focus?.();
+    });
+  }, [closeModalWithTransition]);
+
+  const launchPlayableRound = useCallback((cleanedName) => {
+    setPlayerName(cleanedName);
+    setNameError("");
+    setSubmitError("");
+    scoreSubmittedRef.current = false;
+    lastFrameTimeRef.current = 0;
+    suppressInputUntilRef.current = performance.now() + 220;
+
+    try {
+      window.localStorage.setItem(SAVED_NICKNAME_KEY, cleanedName);
+    } catch {
+      // Ignore storage errors
+    }
+
+    const next = startNewRound(Date.now());
+    gameStateRef.current = next;
+    setGameState(next);
+    window.setTimeout(() => stageFrameRef.current?.focus?.(), 30);
+  }, []);
+
   const handleDropAction = useCallback(() => {
+    if (activeModalRef.current) return;
+    if (performance.now() < suppressInputUntilRef.current) return;
+
     const current = gameStateRef.current;
     if (current.status !== "playing" || current.droppingBlock) return;
 
@@ -963,32 +1213,51 @@ export default function Play() {
 
   const handleStartGame = (event) => {
     if (event) event.preventDefault();
-    const cleaned = normalizeName(playerName);
+    if (activeModal) return;
 
-    if (!isValidName(cleaned)) {
-      setNameError("Use 1-16 letters, numbers, spaces, _, -, or .");
+    const intent = resolveStartGameIntent({
+      playerName,
+      hasSeenTutorial,
+    });
+
+    if (intent.action === "invalid_name") {
+      setNameError(intent.error);
       return;
     }
 
-    setPlayerName(cleaned);
+    setPlayerName(intent.cleanedName);
     setNameError("");
-    setSubmitError("");
-    scoreSubmittedRef.current = false;
-    lastFrameTimeRef.current = 0;
 
     try {
-      window.localStorage.setItem(SAVED_NICKNAME_KEY, cleaned);
+      window.localStorage.setItem(SAVED_NICKNAME_KEY, intent.cleanedName);
     } catch {
       // Ignore storage errors
     }
 
-    const next = startNewRound(Date.now());
-    gameStateRef.current = next;
-    setGameState(next);
+    if (intent.action === "open_onboarding") {
+      returnFocusRef.current = startButtonRef.current;
+      setIsModalClosing(false);
+      setActiveModal({ type: "guide", mode: "onboarding" });
+      return;
+    }
+
+    launchPlayableRound(intent.cleanedName);
+  };
+
+  const handleConfirmOnboardingPlay = () => {
+    markSessionTutorialSeen();
+    setHasSeenTutorial(true);
+    const cleaned = normalizePlayerName(playerName);
+    closeModalWithTransition(() => {
+      if (isValidPlayerName(cleaned)) {
+        launchPlayableRound(cleaned);
+      }
+    });
   };
 
   const handleRestartGame = useCallback(() => {
-    if (!isValidName(normalizedPlayerName)) {
+    if (activeModalRef.current) return;
+    if (!isValidPlayerName(normalizedPlayerName)) {
       const idle = createInitialGameState();
       gameStateRef.current = idle;
       setGameState(idle);
@@ -997,19 +1266,20 @@ export default function Play() {
     setSubmitError("");
     scoreSubmittedRef.current = false;
     lastFrameTimeRef.current = 0;
+    suppressInputUntilRef.current = performance.now() + 140;
     const next = startNewRound(Date.now());
     gameStateRef.current = next;
     setGameState(next);
   }, [normalizedPlayerName]);
 
-  // Global keyboard Space listener while playing
+  // Global keyboard Space listener while playing (disabled whenever any modal or overlay is active)
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (isHowToOpen) {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          setIsHowToOpen(false);
-        }
+      if (activeModalRef.current) return;
+      if (
+        document.documentElement.classList.contains("chat-active") ||
+        document.documentElement.classList.contains("mobile-menu-active")
+      ) {
         return;
       }
 
@@ -1024,7 +1294,7 @@ export default function Play() {
           handleDropAction();
         } else if (
           gameStateRef.current.status === "game-over" &&
-          isValidName(normalizedPlayerName)
+          isValidPlayerName(normalizedPlayerName)
         ) {
           event.preventDefault();
           handleRestartGame();
@@ -1034,14 +1304,14 @@ export default function Play() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleDropAction, handleRestartGame, isHowToOpen, normalizedPlayerName]);
+  }, [handleDropAction, handleRestartGame, normalizedPlayerName]);
 
   // Submit score to /api/stack on game over when score > 0
   useEffect(() => {
     if (
       gameState.status !== "game-over" ||
       scoreSubmittedRef.current ||
-      !isValidName(normalizedPlayerName)
+      !isValidPlayerName(normalizedPlayerName)
     ) {
       return undefined;
     }
@@ -1092,6 +1362,7 @@ export default function Play() {
   }, [gameState.score, gameState.status, normalizedPlayerName]);
 
   const handleStagePointerDown = (event) => {
+    if (activeModalRef.current) return;
     if (gameStateRef.current.status !== "playing") return;
     if (event.button !== undefined && event.button !== 0) return;
     event.preventDefault();
@@ -1115,7 +1386,9 @@ export default function Play() {
   return (
     <section className="section play-section stack-page">
       <div className="site-container stack-container">
-        {/* Top Arcade Header: Brand Title + Score / Best Pills */}
+        {/* Compact Arcade Header:
+            1. Title & subtitle
+            2. Score & Best side-by-side + Trophy & Guide icon buttons */}
         <header className="stack-topbar">
           <div className="stack-brand">
             <PixelStackIcon />
@@ -1127,186 +1400,253 @@ export default function Play() {
                 THE BLOCKS<span className="cursor-mark">_</span>
               </h1>
               <p className="stack-subtitle">
-                A simple stacking game.
-                <br />
-                Build the tallest tower!
+                A simple stacking game. Build the tallest tower!
               </p>
             </div>
           </div>
 
-          <div className="stack-stats-pair" aria-label="Score and Personal Best">
-            <div className={`stack-stat-pill ${isScorePopping ? "is-popping" : ""}`}>
-              <span className="stack-stat-label">SCORE</span>
-              <strong className="stack-stat-value" data-testid="stack-current-score">
-                {gameState.score}
-              </strong>
+          <div className="stack-hud-cluster">
+            <div className="stack-stats-pair" aria-label="Score and Personal Best">
+              <div className={`stack-stat-pill ${isScorePopping ? "is-popping" : ""}`}>
+                <span className="stack-stat-label">SCORE</span>
+                <strong className="stack-stat-value" data-testid="stack-current-score">
+                  {gameState.score}
+                </strong>
+              </div>
+              <div className={`stack-stat-pill ${isBestPopping ? "is-best-popping" : ""}`}>
+                <span className="stack-stat-label">BEST</span>
+                <strong className="stack-stat-value" data-testid="stack-best-score">
+                  {personalBest}
+                </strong>
+              </div>
             </div>
-            <div className={`stack-stat-pill ${isBestPopping ? "is-best-popping" : ""}`}>
-              <span className="stack-stat-label">BEST</span>
-              <strong className="stack-stat-value" data-testid="stack-best-score">
-                {personalBest}
-              </strong>
+
+            <div className="stack-utility-actions" role="group" aria-label="Leaderboard and game guide">
+              <button
+                ref={trophyButtonRef}
+                type="button"
+                className="stack-icon-btn"
+                onClick={openLeaderboardModal}
+                aria-label="View global leaderboard"
+                aria-haspopup="dialog"
+                aria-expanded={activeModal?.type === "leaderboard"}
+                title="View global leaderboard"
+              >
+                <PixelTrophyIcon />
+                <span className="stack-icon-btn-label">TOP 3</span>
+              </button>
+              <button
+                ref={guideButtonRef}
+                type="button"
+                className="stack-icon-btn"
+                onClick={openManualGuideModal}
+                aria-label="How to play guide"
+                aria-haspopup="dialog"
+                aria-expanded={activeModal?.type === "guide"}
+                title="How to play"
+              >
+                <PixelQuestionIcon />
+                <span className="stack-icon-btn-label">GUIDE</span>
+              </button>
             </div>
           </div>
         </header>
 
-        {/* Main Arcade Layout: Canvas on Left, Top 3 & How to Play on Right */}
-        <div className="stack-main-grid">
-          <div className="stack-stage-column">
-            <div
-              className={`stack-stage-frame ${gameState.status === "playing" ? "is-playing" : ""}`}
-              onPointerDown={handleStagePointerDown}
-              role={gameState.status === "playing" ? "button" : undefined}
-              tabIndex={gameState.status === "playing" ? 0 : -1}
-              aria-label={
-                gameState.status === "playing"
-                  ? `Stack the Blocks game area. Current score ${gameState.score}. Tap, click, or press Space to drop block.`
-                  : "Stack the Blocks game area"
-              }
-            >
-              <canvas
-                ref={canvasRef}
-                width={STAGE_WIDTH}
-                height={STAGE_HEIGHT}
-                className="stack-canvas"
-              />
+        {/* Centered Focused Stage Column */}
+        <div className="stack-stage-shell">
+          <div
+            ref={stageFrameRef}
+            className={`stack-stage-frame ${
+              gameState.status === "playing" && !activeModal ? "is-playing" : ""
+            }`}
+            onPointerDown={handleStagePointerDown}
+            role={gameState.status === "playing" ? "button" : undefined}
+            tabIndex={gameState.status === "playing" && !activeModal ? 0 : -1}
+            aria-label={
+              gameState.status === "playing"
+                ? `Stack the Blocks game area. Current score ${gameState.score}. Tap, click, or press Space to drop block.`
+                : "Stack the Blocks game area"
+            }
+          >
+            <canvas
+              ref={canvasRef}
+              width={STAGE_WIDTH}
+              height={STAGE_HEIGHT}
+              className="stack-canvas"
+            />
 
-              {gameState.status === "playing" && (
-                <div className="stack-hud-hint" aria-hidden="true">
-                  TAP / CLICK / SPACE TO DROP
-                </div>
-              )}
+            {gameState.status === "playing" && !isPausedByModal && (
+              <div className="stack-hud-hint" aria-hidden="true">
+                TAP / CLICK / SPACE TO DROP
+              </div>
+            )}
 
-              {/* Start Screen Overlay */}
-              {gameState.status === "idle" && (
-                <form className="stack-overlay-card" onSubmit={handleStartGame}>
-                  <PixelStackIcon withSparkles />
-                  <h2 className="stack-overlay-title">
-                    READY?<span className="cursor-mark">_</span>
-                  </h2>
-                  <p className="stack-overlay-subtitle">
-                    Enter your nickname for the global Top 3.
-                  </p>
-                  <label className="sr-only" htmlFor="stack-player-name">
-                    Enter a nickname
-                  </label>
-                  <input
-                    id="stack-player-name"
-                    className="stack-name-input"
-                    type="text"
-                    value={playerName}
-                    maxLength={MAX_NAME_LENGTH}
-                    placeholder="NICKNAME_"
-                    autoComplete="off"
-                    inputMode="text"
-                    onChange={(event) => {
-                      setPlayerName(event.target.value);
-                      setNameError("");
-                    }}
-                  />
-                  {nameError && (
-                    <p className="stack-inline-error" role="alert">
-                      {nameError}
-                    </p>
-                  )}
-                  <button type="submit" className="stack-btn stack-btn-primary">
-                    START GAME
-                  </button>
-                </form>
-              )}
+            {isPausedByModal && (
+              <div className="stack-hud-hint stack-hud-paused" aria-live="polite">
+                PAUSED_
+              </div>
+            )}
 
-              {/* Game Over Overlay Card matching reference */}
-              {gameState.status === "game-over" && (
-                <div className="stack-overlay-card stack-gameover-card" role="status">
-                  <h2 className="stack-overlay-title">
-                    GAME OVER<span className="cursor-mark">_</span>
-                  </h2>
-                  <PixelStackIcon withSparkles />
-
-                  <div className="stack-gameover-metrics">
-                    <div className="stack-gameover-score-block">
-                      <span className="stack-stat-label">SCORE</span>
-                      <strong className="stack-gameover-score">{gameState.score}</strong>
-                    </div>
-                    <div className="stack-gameover-best-block">
-                      <span className="stack-stat-label">BEST</span>
-                      <strong className="stack-gameover-best">{personalBest}</strong>
-                    </div>
-                  </div>
-
-                  {(achievedRankIndex !== false && achievedRankIndex >= 0) ? (
-                    <p className="stack-rank-badge">
-                      GLOBAL RANK #{achievedRankIndex + 1}_
-                    </p>
-                  ) : qualifiesForTopThree ? (
-                    <p className="stack-rank-badge">TOP 3 SCORE_</p>
-                  ) : null}
-
-                  {submitError && <p className="stack-inline-error">{submitError}</p>}
-
-                  <div className="stack-gameover-actions">
-                    <button
-                      type="button"
-                      className="stack-btn stack-btn-primary"
-                      onClick={handleRestartGame}
-                    >
-                      <PixelReplayIcon />
-                      <span>PLAY AGAIN</span>
-                    </button>
-                    <Link to="/" className="stack-btn stack-btn-outline">
-                      <PixelHomeIcon />
-                      <span>BACK TO PORTFOLIO</span>
-                    </Link>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Dedicated Mobile / Quick Action Bar below Canvas */}
-            <div className="stack-mobile-controls">
-              {gameState.status === "playing" ? (
-                <button
-                  type="button"
-                  className="stack-btn stack-btn-primary stack-mobile-drop-btn"
-                  onPointerDown={(event) => {
-                    event.preventDefault();
-                    handleDropAction();
+            {/* Start Screen Overlay */}
+            {gameState.status === "idle" && (
+              <form className="stack-overlay-card" onSubmit={handleStartGame}>
+                <PixelStackIcon withSparkles />
+                <h2 className="stack-overlay-title">
+                  READY?<span className="cursor-mark">_</span>
+                </h2>
+                <p className="stack-overlay-subtitle">
+                  Enter your nickname for the global Top 3.
+                </p>
+                <label className="sr-only" htmlFor="stack-player-name">
+                  Enter a nickname
+                </label>
+                <input
+                  id="stack-player-name"
+                  className="stack-name-input"
+                  type="text"
+                  value={playerName}
+                  maxLength={MAX_NAME_LENGTH}
+                  placeholder="NICKNAME_"
+                  autoComplete="off"
+                  inputMode="text"
+                  disabled={Boolean(activeModal)}
+                  onChange={(event) => {
+                    setPlayerName(event.target.value);
+                    setNameError("");
                   }}
-                >
-                  DROP BLOCK (TAP / SPACE)
-                </button>
-              ) : (
+                />
+                {nameError && (
+                  <p className="stack-inline-error" role="alert">
+                    {nameError}
+                  </p>
+                )}
                 <button
-                  type="button"
+                  ref={startButtonRef}
+                  type="submit"
                   className="stack-btn stack-btn-primary"
-                  onClick={
-                    gameState.status === "game-over"
-                      ? handleRestartGame
-                      : handleStartGame
-                  }
+                  disabled={Boolean(activeModal)}
                 >
-                  <PixelReplayIcon />
-                  <span>
-                    {gameState.status === "game-over" ? "PLAY AGAIN" : "START GAME"}
-                  </span>
+                  START GAME
                 </button>
-              )}
-            </div>
+              </form>
+            )}
+
+            {/* Game Over Overlay Card */}
+            {gameState.status === "game-over" && (
+              <div className="stack-overlay-card stack-gameover-card" role="status">
+                <h2 className="stack-overlay-title">
+                  GAME OVER<span className="cursor-mark">_</span>
+                </h2>
+                <PixelStackIcon withSparkles />
+
+                <div className="stack-gameover-metrics">
+                  <div className="stack-gameover-score-block">
+                    <span className="stack-stat-label">SCORE</span>
+                    <strong className="stack-gameover-score">{gameState.score}</strong>
+                  </div>
+                  <div className="stack-gameover-best-block">
+                    <span className="stack-stat-label">BEST</span>
+                    <strong className="stack-gameover-best">{personalBest}</strong>
+                  </div>
+                </div>
+
+                {achievedRankIndex !== false && achievedRankIndex >= 0 ? (
+                  <p className="stack-rank-badge">
+                    GLOBAL RANK #{achievedRankIndex + 1}_
+                  </p>
+                ) : qualifiesForTopThree ? (
+                  <p className="stack-rank-badge">TOP 3 SCORE_</p>
+                ) : null}
+
+                {submitError && <p className="stack-inline-error">{submitError}</p>}
+
+                <div className="stack-gameover-actions">
+                  <button
+                    type="button"
+                    className="stack-btn stack-btn-primary"
+                    onClick={handleRestartGame}
+                    disabled={Boolean(activeModal)}
+                  >
+                    <PixelReplayIcon />
+                    <span>PLAY AGAIN</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="stack-btn stack-btn-outline"
+                    onClick={openLeaderboardModal}
+                  >
+                    <PixelTrophyIcon />
+                    <span>VIEW TOP 3</span>
+                  </button>
+                  <Link to="/" className="stack-btn stack-btn-ghost">
+                    <PixelHomeIcon />
+                    <span>BACK TO PORTFOLIO</span>
+                  </Link>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Right Sidebar: Global Top 3 + How to Play */}
-          <aside className="stack-sidebar-column">
-            <LeaderboardCard
-              leaderboard={leaderboard}
-              leaderboardError={leaderboardError}
-              isLoading={isLeaderboardLoading}
-            />
-            <HowToPlayCard onOpenModal={() => setIsHowToOpen(true)} />
-          </aside>
+          {/* Thumb-Friendly Controls Bar */}
+          <div className="stack-controls-bar">
+            {gameState.status === "playing" ? (
+              <button
+                type="button"
+                className="stack-btn stack-btn-primary stack-mobile-drop-btn"
+                disabled={Boolean(activeModal)}
+                onPointerDown={(event) => {
+                  if (activeModalRef.current) return;
+                  event.preventDefault();
+                  handleDropAction();
+                }}
+              >
+                DROP BLOCK (TAP / SPACE)
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="stack-btn stack-btn-primary"
+                disabled={Boolean(activeModal)}
+                onClick={
+                  gameState.status === "game-over"
+                    ? handleRestartGame
+                    : handleStartGame
+                }
+              >
+                <PixelReplayIcon />
+                <span>
+                  {gameState.status === "game-over" ? "PLAY AGAIN" : "START GAME"}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      {isHowToOpen && <HowToPlayModal onClose={() => setIsHowToOpen(false)} />}
+      {activeModal?.type === "leaderboard" &&
+        createPortal(
+          <LeaderboardModal
+            isClosing={isModalClosing}
+            leaderboard={leaderboard}
+            leaderboardError={leaderboardError}
+            isLoading={isLeaderboardLoading}
+            onRetry={fetchLeaderboard}
+            onClose={handleDismissModal}
+          />,
+          document.body,
+        )}
+
+      {activeModal?.type === "guide" &&
+        createPortal(
+          <HowToPlayModal
+            isClosing={isModalClosing}
+            mode={activeModal.mode}
+            isPlayingGame={gameState.status === "playing"}
+            onConfirmPlay={handleConfirmOnboardingPlay}
+            onDismiss={handleDismissModal}
+          />,
+          document.body,
+        )}
     </section>
   );
 }

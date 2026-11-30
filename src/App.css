@@ -2009,19 +2009,24 @@ html.theme-revealing::view-transition-new(root) { animation: themeReveal 530ms v
    STACK THE BLOCKS — Monochrome Pixel Arcade (/play)
    ========================================================================== */
 
-.stack-page {
+.stack-page,
+.stack-modal-backdrop {
   --arcade-bg: #f7f5f0;
   --arcade-card: #ffffff;
   --arcade-border: #181818;
   --arcade-muted: #66635b;
   --arcade-rule: #dedbd2;
   --arcade-pill-bg: #fcfbf8;
-  padding-block: clamp(28px, 4.5vw, 64px);
+}
+
+.stack-page {
+  padding-block: clamp(24px, 4vw, 52px);
   user-select: none;
   -webkit-user-select: none;
 }
 
-html[data-theme="dark"] .stack-page {
+html[data-theme="dark"] .stack-page,
+html[data-theme="dark"] .stack-modal-backdrop {
   --arcade-bg: #121216;
   --arcade-card: #17171c;
   --arcade-border: #e4e4e7;
@@ -2031,7 +2036,7 @@ html[data-theme="dark"] .stack-page {
 }
 
 .stack-container {
-  width: min(1040px, calc(100% - 40px));
+  width: min(760px, calc(100% - 40px));
 }
 
 .stack-topbar {
@@ -2039,22 +2044,22 @@ html[data-theme="dark"] .stack-page {
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 20px 32px;
-  margin-bottom: clamp(22px, 3vw, 32px);
+  gap: 18px 24px;
+  margin-bottom: clamp(18px, 2.5vw, 26px);
 }
 
 .stack-brand {
   display: flex;
   align-items: flex-start;
-  gap: clamp(14px, 2vw, 20px);
+  gap: clamp(12px, 1.8vw, 18px);
   min-width: 0;
 }
 
 .stack-pixel-icon {
   flex: 0 0 auto;
-  width: clamp(54px, 6vw, 68px);
+  width: clamp(50px, 5.5vw, 64px);
   height: auto;
-  margin-top: 4px;
+  margin-top: 2px;
   shape-rendering: crispEdges;
 }
 
@@ -2085,7 +2090,7 @@ html[data-theme="dark"] .stack-page {
 .stack-main-title {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: clamp(24px, 3.2vw, 36px);
+  font-size: clamp(24px, 3vw, 34px);
   font-weight: 700;
   line-height: 1.02;
   letter-spacing: -0.03em;
@@ -2093,17 +2098,23 @@ html[data-theme="dark"] .stack-page {
 }
 
 .stack-subtitle {
-  margin: 8px 0 0;
+  margin: 6px 0 0;
   color: var(--arcade-muted);
   font-family: var(--font-mono);
-  font-size: clamp(11px, 1.1vw, 13px);
+  font-size: clamp(11px, 1.05vw, 12px);
   line-height: 1.45;
+}
+
+.stack-hud-cluster {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
 }
 
 .stack-stats-pair {
   display: grid;
-  grid-template-columns: repeat(2, minmax(108px, 130px));
-  gap: 14px;
+  grid-template-columns: repeat(2, minmax(92px, 112px));
+  gap: 10px;
 }
 
 .stack-stat-pill {
@@ -2111,7 +2122,7 @@ html[data-theme="dark"] .stack-page {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 10px 16px;
+  padding: 8px 12px;
   border: 2px solid var(--arcade-border);
   border-radius: 12px;
   background: var(--arcade-pill-bg);
@@ -2141,27 +2152,59 @@ html[data-theme="dark"] .stack-page {
   margin-top: 2px;
   color: var(--foreground);
   font-family: var(--font-mono);
-  font-size: clamp(24px, 2.8vw, 32px);
+  font-size: clamp(22px, 2.5vw, 28px);
   font-weight: 700;
   line-height: 1.05;
   letter-spacing: -0.04em;
 }
 
-.stack-main-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(260px, 330px);
-  gap: clamp(22px, 3vw, 32px);
-  align-items: start;
+.stack-utility-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
 }
 
-.stack-stage-column,
-.stack-sidebar-column {
-  min-width: 0;
+.stack-icon-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 56px;
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 2px solid var(--arcade-border);
+  border-radius: 12px;
+  background: var(--arcade-card);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  cursor: pointer;
+  transition: background-color 160ms var(--ease), color 160ms var(--ease), transform 140ms var(--ease);
 }
 
-.stack-stage-column {
+@media (hover: hover) and (pointer: fine) {
+  .stack-icon-btn:hover {
+    background: var(--arcade-border);
+    color: var(--arcade-card);
+  }
+}
+
+.stack-icon-btn:active {
+  transform: translateY(1px);
+}
+
+.stack-icon-btn-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.stack-stage-shell {
   display: grid;
   gap: 14px;
+  width: 100%;
 }
 
 .stack-stage-frame {
@@ -2207,12 +2250,17 @@ html[data-theme="dark"] .stack-page {
   pointer-events: none;
 }
 
+.stack-hud-paused {
+  background: var(--arcade-border);
+  color: var(--arcade-card);
+}
+
 .stack-overlay-card {
   position: absolute;
   inset: 14px;
   z-index: 3;
   margin: auto;
-  width: min(330px, calc(100% - 24px));
+  width: min(334px, calc(100% - 24px));
   max-height: calc(100% - 24px);
   overflow-y: auto;
   display: flex;
@@ -2220,7 +2268,7 @@ html[data-theme="dark"] .stack-page {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: clamp(18px, 3vw, 26px) clamp(16px, 2.5vw, 24px);
+  padding: clamp(18px, 3vw, 24px) clamp(16px, 2.5vw, 22px);
   border: 2px solid var(--arcade-border);
   border-radius: 14px;
   background: var(--arcade-card);
@@ -2281,26 +2329,31 @@ html[data-theme="dark"] .stack-page {
 
 .stack-gameover-metrics {
   display: grid;
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   width: 100%;
-  margin-block: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--arcade-rule);
+  border-radius: 10px;
+  background: var(--arcade-bg);
 }
 
 .stack-gameover-score {
   display: block;
   font-family: var(--font-mono);
-  font-size: clamp(32px, 5vw, 42px);
+  font-size: clamp(26px, 4vw, 34px);
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.05;
   letter-spacing: -0.04em;
 }
 
 .stack-gameover-best {
   display: block;
   font-family: var(--font-mono);
-  font-size: clamp(20px, 3vw, 26px);
+  font-size: clamp(26px, 4vw, 34px);
   font-weight: 700;
   line-height: 1.05;
+  letter-spacing: -0.04em;
 }
 
 .stack-rank-badge {
@@ -2319,7 +2372,7 @@ html[data-theme="dark"] .stack-page {
   display: grid;
   gap: 8px;
   width: 100%;
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .stack-btn {
@@ -2339,11 +2392,16 @@ html[data-theme="dark"] .stack-page {
   text-decoration: none;
   text-transform: uppercase;
   cursor: pointer;
-  transition: transform 140ms var(--ease), opacity 140ms var(--ease);
+  transition: transform 140ms var(--ease), opacity 140ms var(--ease), background-color 140ms var(--ease);
 }
 
-.stack-btn:active {
+.stack-btn:active:not(:disabled) {
   transform: translateY(1px);
+}
+
+.stack-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
 }
 
 .stack-btn-primary {
@@ -2356,70 +2414,40 @@ html[data-theme="dark"] .stack-page {
   color: var(--foreground);
 }
 
+.stack-btn-ghost {
+  min-height: 38px;
+  padding: 7px 12px;
+  border-width: 1px;
+  border-color: var(--arcade-rule);
+  background: transparent;
+  color: var(--arcade-muted);
+  font-size: 11px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stack-btn-outline:hover {
+    background: var(--arcade-bg);
+  }
+  .stack-btn-ghost:hover {
+    border-color: var(--arcade-border);
+    color: var(--foreground);
+  }
+}
+
 .stack-btn-icon {
   width: 15px;
   height: 15px;
   flex: 0 0 auto;
 }
 
-.stack-mobile-controls {
-  display: none;
-}
-
-.stack-sidebar-column {
-  display: grid;
-  gap: 20px;
-}
-
-.stack-card {
-  padding: 20px 22px;
-  border: 2px solid var(--arcade-border);
-  border-radius: 14px;
-  background: var(--arcade-card);
-}
-
-.stack-card-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.stack-card-header-between {
-  justify-content: space-between;
-}
-
-.stack-card-header-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.stack-card-header h2 {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+.stack-controls-bar {
+  display: block;
 }
 
 .stack-inline-icon {
   width: 18px;
   height: 18px;
   flex: 0 0 auto;
-}
-
-.stack-guide-trigger {
-  padding: 4px 8px;
-  border: 1px solid var(--arcade-border);
-  border-radius: 6px;
-  background: var(--arcade-bg);
-  color: var(--foreground);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  cursor: pointer;
 }
 
 .stack-card-divider {
@@ -2431,10 +2459,12 @@ html[data-theme="dark"] .stack-page {
 
 .stack-card-status {
   margin: 0;
+  padding: 12px 0;
   color: var(--arcade-muted);
   font-family: var(--font-mono);
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.55;
+  text-align: center;
 }
 
 .stack-leaderboard-list {
@@ -2447,21 +2477,22 @@ html[data-theme="dark"] .stack-page {
 
 .stack-leaderboard-row {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  padding: 10px 0;
+  gap: 12px;
+  padding: 12px 4px;
   border-bottom: 1px solid var(--arcade-rule);
   font-family: var(--font-mono);
   font-size: 13px;
+  text-align: left;
 }
 
 .stack-leaderboard-row:first-child {
-  padding-top: 2px;
+  padding-top: 4px;
 }
 
 .stack-leaderboard-row:last-child {
-  padding-bottom: 2px;
+  padding-bottom: 4px;
   border-bottom: 0;
 }
 
@@ -2484,22 +2515,11 @@ html[data-theme="dark"] .stack-page {
 }
 
 .stack-rank-score {
-  color: var(--arcade-muted);
+  color: var(--foreground);
   font-weight: 700;
 }
 
-.stack-howto-list {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding-left: 18px;
-  color: var(--foreground);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.55;
-}
-
-/* How to Play Visual Modal (Matches Reference Center Card) */
+/* Trophy Top 3 & How to Play Modals */
 .stack-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -2507,20 +2527,210 @@ html[data-theme="dark"] .stack-page {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
-  background: rgba(12, 12, 15, 0.56);
-  animation: fadeIn 160ms var(--ease) both;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+  background: transparent;
 }
 
 .stack-modal-card {
   position: relative;
-  width: min(380px, 100%);
-  padding: 28px 24px 24px;
+  width: min(410px, 100%);
+  max-height: min(88dvh, 660px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 22px 22px 20px;
   border: 2px solid var(--arcade-border);
   border-radius: 16px;
   background: var(--arcade-card);
-  text-align: center;
-  animation: stackCardIn 220ms var(--ease) both;
+  color: var(--foreground);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.18);
+  text-align: left;
+  animation: stackCardIn 210ms var(--ease) both;
+}
+
+html[data-theme="dark"] .stack-modal-card {
+  box-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.55);
+}
+
+.stack-modal-card.is-closing {
+  animation: stackCardOut 165ms var(--ease) forwards;
+}
+
+.stack-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.stack-modal-header-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.stack-modal-title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: clamp(15px, 2vw, 17px);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.stack-modal-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--arcade-rule);
+  border-radius: 8px;
+  background: var(--arcade-bg);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stack-modal-close:hover {
+    border-color: var(--arcade-border);
+  }
+}
+
+.stack-modal-body {
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.stack-modal-error-state {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.stack-retry-btn {
+  width: auto;
+  min-width: 132px;
+}
+
+.stack-modal-footer {
+  margin-top: 18px;
+}
+
+.stack-modal-diagram {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 14px 12px;
+  border: 1px solid var(--arcade-rule);
+  border-radius: 10px;
+  background: var(--arcade-bg);
+  font-family: var(--font-mono);
+}
+
+.diagram-moving {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.diagram-bracket,
+.diagram-arrow,
+.diagram-spark {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.diagram-block {
+  display: block;
+  width: 54px;
+  height: 13px;
+  border: 2px solid var(--arcade-border);
+  background: var(--arcade-card);
+}
+
+.diagram-tower {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.stack-guide-steps {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-mono);
+}
+
+.stack-guide-step {
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--arcade-rule);
+}
+
+.stack-guide-step:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.stack-guide-step-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.stack-guide-step-num,
+.stack-guide-step-sep {
+  color: var(--arcade-muted);
+  font-weight: 700;
+}
+
+.stack-guide-step-title {
+  color: var(--foreground);
+  font-weight: 700;
+}
+
+.stack-guide-step-copy {
+  margin: 3px 0 0;
+  color: var(--arcade-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.stack-perfect-callout {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--arcade-border);
+  border-radius: 10px;
+  background: var(--arcade-bg);
+  font-family: var(--font-mono);
+}
+
+.stack-perfect-callout strong {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.stack-perfect-callout p {
+  margin: 3px 0 0;
+  color: var(--arcade-muted);
+  font-size: 11px;
+  line-height: 1.45;
 }
 
 @keyframes stackScorePop {
@@ -2561,122 +2771,47 @@ html[data-theme="dark"] .stack-page {
   }
 }
 
-.stack-modal-close {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 36px;
-  height: 36px;
-  border: 0;
-  background: transparent;
-  color: var(--foreground);
-  font-family: var(--font-mono);
-  font-size: 15px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.stack-modal-title {
-  margin: 0 0 18px;
-  font-family: var(--font-mono);
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-}
-
-.stack-modal-diagram {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  margin-bottom: 20px;
-  padding: 16px 12px;
-  border: 1px solid var(--arcade-rule);
-  border-radius: 10px;
-  background: var(--arcade-bg);
-  font-family: var(--font-mono);
-}
-
-.diagram-moving {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.diagram-bracket,
-.diagram-arrow,
-.diagram-spark {
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.diagram-block {
-  display: block;
-  width: 58px;
-  height: 14px;
-  border: 2px solid var(--arcade-border);
-  background: var(--arcade-card);
-}
-
-.diagram-tower {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-}
-
-.stack-modal-steps {
-  display: grid;
-  gap: 10px;
-  margin: 0 0 22px;
-  padding: 0;
-  list-style: none;
-  color: var(--foreground);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.5;
-  text-align: left;
+@keyframes stackCardOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
 }
 
 /* Tablet Layout (641px - 900px) */
 @media (max-width: 900px) {
-  .stack-main-grid {
-    grid-template-columns: 1fr;
-    max-width: 640px;
-    margin-inline: auto;
-  }
-
-  .stack-topbar {
-    max-width: 640px;
-    margin-inline: auto;
+  .stack-container {
+    width: min(640px, calc(100% - 36px));
   }
 
   .stack-stage-frame {
-    max-height: 480px;
+    max-height: 500px;
   }
 }
 
 /* Mobile Layout (<= 640px) — Strictly ordered:
-   1. Title & description
-   2. Score & Personal Best side-by-side
+   1. Page title
+   2. Score & Best + Trophy & Guide buttons
    3. Game canvas
-   4. Play / Replay controls
-   5. Top 3 leaderboard
-   6. Compact How to Play section */
+   4. Start / Drop / Replay controls */
 @media (max-width: 640px) {
   .stack-page {
-    padding-block: 18px 40px;
+    padding-block: 14px 32px;
   }
 
   .stack-container {
-    width: min(100% - 28px, 480px);
+    width: min(100% - 28px, 460px);
   }
 
   .stack-topbar {
     flex-direction: column;
     align-items: stretch;
-    gap: 14px;
-    margin-bottom: 14px;
+    gap: 12px;
+    margin-bottom: 12px;
   }
 
   .stack-brand {
@@ -2685,7 +2820,7 @@ html[data-theme="dark"] .stack-page {
   }
 
   .stack-pixel-icon {
-    width: 48px;
+    width: 44px;
     margin-top: 0;
   }
 
@@ -2694,83 +2829,110 @@ html[data-theme="dark"] .stack-page {
   }
 
   .stack-main-title {
-    font-size: clamp(20px, 6vw, 25px);
+    font-size: clamp(20px, 6vw, 24px);
   }
 
   .stack-subtitle {
-    margin-top: 4px;
+    margin-top: 3px;
     font-size: 11px;
+  }
+
+  .stack-hud-cluster {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    width: 100%;
   }
 
   .stack-stats-pair {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    width: 100%;
+    gap: 8px;
   }
 
   .stack-stat-pill {
-    padding: 8px 12px;
+    padding: 7px 8px;
     border-radius: 10px;
   }
 
   .stack-stat-value {
-    font-size: clamp(22px, 6.5vw, 28px);
+    font-size: clamp(20px, 6vw, 25px);
   }
 
-  .stack-main-grid {
-    gap: 16px;
+  .stack-utility-actions {
+    gap: 6px;
   }
 
-  .stack-stage-column {
-    gap: 12px;
+  .stack-icon-btn {
+    min-width: 50px;
+    min-height: 48px;
+    padding: 6px 8px;
+    border-radius: 10px;
+  }
+
+  .stack-stage-shell {
+    gap: 10px;
   }
 
   .stack-stage-frame {
-    aspect-ratio: 360 / 380;
-    max-height: 400px;
+    aspect-ratio: 360 / 390;
+    max-height: 420px;
     border-radius: 12px;
   }
 
   .stack-overlay-card {
     inset: 10px;
     width: calc(100% - 20px);
-    padding: 16px 14px;
-    gap: 8px;
+    padding: 14px 12px;
+    gap: 7px;
   }
 
   .stack-overlay-card .stack-pixel-icon {
-    width: 44px;
+    width: 40px;
   }
 
-  .stack-gameover-score {
-    font-size: 28px;
-  }
-
+  .stack-gameover-score,
   .stack-gameover-best {
-    font-size: 20px;
+    font-size: 24px;
   }
 
-  .stack-mobile-controls {
-    display: block;
+  .stack-modal-card {
+    padding: 18px 16px 16px;
+    border-radius: 14px;
   }
 
-  .stack-card {
-    padding: 16px;
-    border-radius: 12px;
+  .stack-modal-diagram {
+    padding: 10px 8px;
+    margin-bottom: 12px;
+    gap: 10px;
   }
 
-  .stack-howto-list {
-    font-size: 11px;
-    gap: 6px;
+  .diagram-block {
+    width: 44px;
+    height: 11px;
   }
 }
 
-@media (max-width: 340px) {
+@media (max-width: 350px) {
   .stack-container {
     width: calc(100% - 20px);
   }
 
+  .stack-hud-cluster {
+    grid-template-columns: 1fr;
+  }
+
+  .stack-utility-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stack-icon-btn {
+    flex-direction: row;
+    gap: 6px;
+    min-height: 44px;
+  }
+
   .stack-stage-frame {
-    aspect-ratio: 1 / 1;
+    aspect-ratio: 1 / 1.05;
   }
 }
