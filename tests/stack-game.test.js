@@ -18,6 +18,10 @@ import {
   stepGameFrame,
   stepMovingBlock,
 } from "../src/games/stackEngine.js";
+import {
+  isGameplayPaused,
+  resolveStartGameIntent,
+} from "../src/games/stackUiFlow.js";
 
 function createMockStackSql(initialRows = [], options = {}) {
   const rows = initialRows.map((row, index) => ({
@@ -399,4 +403,57 @@ test("10. Animated drop lifecycle: prevents duplicate input during descent, trig
   assert.equal(settledState.landingImpact, null);
   assert.equal(settledState.particles.length, 0);
   assert.equal(settledState.perfectNotice, null);
+});
+
+test("11. Onboarding & modal flow: validates nickname before onboarding, skips guide after acknowledgement, and pauses safely during modals", () => {
+  // Invalid nickname rejected before onboarding opens
+  const invalidIntent = resolveStartGameIntent({
+    playerName: "   ",
+    hasSeenTutorial: false,
+  });
+  assert.equal(invalidIntent.action, "invalid_name");
+  assert.equal(Boolean(invalidIntent.error), true);
+
+  // First-time valid nickname triggers onboarding guide instead of immediate start
+  const firstStart = resolveStartGameIntent({
+    playerName: "  PixelPro  ",
+    hasSeenTutorial: false,
+  });
+  assert.equal(firstStart.action, "open_onboarding");
+  assert.equal(firstStart.cleanedName, "PixelPro");
+  assert.equal(firstStart.error, "");
+
+  // Subsequent starts after session tutorial acknowledgement start immediately
+  const repeatStart = resolveStartGameIntent({
+    playerName: "PixelPro",
+    hasSeenTutorial: true,
+  });
+  assert.equal(repeatStart.action, "start_immediately");
+  assert.equal(repeatStart.cleanedName, "PixelPro");
+
+  // Gameplay pauses safely when any modal is open during active play
+  assert.equal(
+    isGameplayPaused({ status: "playing", activeModal: { type: "guide", mode: "manual" } }),
+    true,
+  );
+  assert.equal(
+    isGameplayPaused({ status: "playing", activeModal: { type: "leaderboard" } }),
+    true,
+  );
+  assert.equal(
+    isGameplayPaused({ status: "playing", activeModal: null }),
+    false,
+  );
+  assert.equal(
+    isGameplayPaused({ status: "idle", activeModal: { type: "guide", mode: "onboarding" } }),
+    false,
+  );
+
+  // Zero-dt frame step while paused preserves exact moving block position
+  const activeRound = startNewRound(5000);
+  const movedOnce = stepGameFrame(activeRound, 0.25, { nowMs: 5250 });
+  const xBeforePause = movedOnce.movingBlock.x;
+  const pausedStep = stepGameFrame(movedOnce, 0, { nowMs: 8000 });
+  assert.equal(pausedStep.movingBlock.x, xBeforePause);
+  assert.equal(pausedStep.score, movedOnce.score);
 });
