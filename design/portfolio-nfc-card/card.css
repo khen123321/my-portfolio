@@ -1,0 +1,476 @@
+/* KV_ NFC Portfolio Card — Physical print dimensions in mm / pt */
+/* Trim: 85.6 × 54 mm | Bleed: 3 mm all sides (91.6 × 60 mm) */
+
+@font-face {
+  font-family: "Geist";
+  src: url("geist-latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("geist-mono-latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: block;
+}
+
+:root {
+  /* Physical geometry */
+  --card-w: 85.6mm;
+  --card-h: 54mm;
+  --bleed: 3mm;
+  --bleed-w: 91.6mm;
+  --bleed-h: 60mm;
+  --corner-r: 3.18mm;
+
+  /* Safe padding from trim edge */
+  --pad-x: 5.5mm;
+  --pad-top: 4.5mm;
+  --pad-bottom: 4.3mm;
+
+  /* Shared band heights so front & back hairlines align identically */
+  --header-h: 5mm;
+  --footer-h: 7.2mm;
+
+  /* Front palette — warm archival off-white + crisp black */
+  --front-bg: #f7f4ee;
+  --front-ink: #0a0a0a;
+  --front-muted: #57534c;
+  --front-cursor: #6f6a61;
+  --front-rule: #d6d1c7;
+
+  /* Back palette — exact portfolio dark theme (src/App.css) */
+  --back-bg: #0c0c0f;
+  --back-ink: #f4f4f5;
+  --back-muted: #a0a0a8;
+  --back-cursor: #8a8a92;
+  --back-rule: #3a3a42;
+
+  /* Proof canvas */
+  --proof-bg: #e7e4de;
+  --proof-ink: #0a0a0a;
+  --proof-muted: #5f5b54;
+  --proof-rule: #c9c4ba;
+
+  /* Typography */
+  --font-sans: "Geist", system-ui, -apple-system, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--proof-bg);
+  color: var(--proof-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+figure,
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+/* ---------- Proof & presentation layout ---------- */
+
+.proof {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  justify-content: center;
+  align-content: center;
+  gap: 8mm 10mm;
+  min-height: 100vh;
+  padding: 12mm 14mm 12mm;
+}
+
+.proof-heading,
+.proof-footer {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8mm;
+  font-family: var(--font-mono);
+  font-size: 6.4pt;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--proof-muted);
+}
+
+.proof-heading {
+  padding-bottom: 3.5mm;
+  border-bottom: 0.25mm solid var(--proof-rule);
+}
+
+.proof-brand {
+  color: var(--proof-ink);
+}
+
+.proof-brand span {
+  color: var(--proof-muted);
+}
+
+.proof-footer {
+  padding-top: 3.5mm;
+  border-top: 0.25mm solid var(--proof-rule);
+  font-size: 5.8pt;
+}
+
+.sheet {
+  display: grid;
+  gap: 3mm;
+}
+
+.sheet-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 6pt;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--proof-muted);
+}
+
+/* Trim-size preview viewport (CR80 rounded corners only for visual proof) */
+.card-viewport {
+  width: var(--card-w);
+  height: var(--card-h);
+  overflow: hidden;
+  border-radius: var(--corner-r);
+  box-shadow:
+    0 12px 32px -12px rgba(10, 10, 10, 0.22),
+    0 2px 6px -1px rgba(10, 10, 10, 0.08);
+  position: relative;
+}
+
+.card-bleed {
+  width: var(--bleed-w);
+  height: var(--bleed-h);
+  padding: var(--bleed);
+  margin: calc(-1 * var(--bleed)) 0 0 calc(-1 * var(--bleed));
+}
+
+.front-bleed {
+  background: var(--front-bg);
+}
+
+.back-bleed {
+  background: var(--back-bg);
+}
+
+/* ---------- Card trim canvas (85.6 × 54 mm) ---------- */
+
+.card {
+  width: var(--card-w);
+  height: var(--card-h);
+  padding: var(--pad-top) var(--pad-x) var(--pad-bottom);
+  display: grid;
+  grid-template-rows: var(--header-h) minmax(0, 1fr) var(--footer-h);
+  position: relative;
+}
+
+.front {
+  background: var(--front-bg);
+  color: var(--front-ink);
+  --rule: var(--front-rule);
+  --muted: var(--front-muted);
+  --cursor: var(--front-cursor);
+}
+
+.back {
+  background: var(--back-bg);
+  color: var(--back-ink);
+  --rule: var(--back-rule);
+  --muted: var(--back-muted);
+  --cursor: var(--back-cursor);
+}
+
+.card-header,
+.card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.card-header {
+  align-items: flex-start;
+  border-bottom: 0.22mm solid var(--rule);
+  font-size: 5.7pt;
+  line-height: 1;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.card-footer {
+  align-items: flex-end;
+  border-top: 0.22mm solid var(--rule);
+}
+
+.cursor {
+  color: var(--cursor);
+}
+
+/* ---------- Front: Personal Identity ---------- */
+
+.front-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4.2mm;
+  padding-block: 1mm;
+}
+
+.wordmark {
+  font-family: var(--font-mono);
+  font-size: 44pt;
+  font-weight: 700;
+  line-height: 0.86;
+  letter-spacing: -0.055em;
+  color: var(--front-ink);
+}
+
+.identity-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1.3mm;
+}
+
+.front h1 {
+  font-family: var(--font-sans);
+  font-size: 15.6pt;
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+  color: var(--front-ink);
+}
+
+.role {
+  font-family: var(--font-mono);
+  font-size: 7pt;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0;
+  color: var(--front-muted);
+}
+
+.front-footer {
+  justify-content: flex-start;
+  font-size: 7.4pt;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.015em;
+  color: var(--front-ink);
+}
+
+/* ---------- Back: Portfolio Access ---------- */
+
+.back-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 29.4mm;
+  align-items: center;
+  gap: 4.6mm;
+}
+
+.back-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3.2mm;
+}
+
+.back h2 {
+  font-family: var(--font-sans);
+  font-size: 20.5pt;
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
+  color: var(--back-ink);
+}
+
+.back-copy p {
+  font-family: var(--font-mono);
+  font-size: 6.5pt;
+  font-weight: 500;
+  line-height: 1.48;
+  color: var(--back-muted);
+}
+
+.qr-frame {
+  width: 29.4mm;
+  height: 29.4mm;
+  background: #ffffff;
+  justify-self: end;
+}
+
+.qr {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.back-footer {
+  align-items: flex-end;
+  color: var(--back-ink);
+  font-size: 9pt;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.back-footer a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.footer-arrow {
+  width: 3.5mm;
+  height: 3.5mm;
+  display: block;
+  color: var(--back-ink);
+  margin-bottom: 0.15mm;
+}
+
+/* ---------- Single-side & bleed export modes ---------- */
+
+body:has(#front-only:target) .proof,
+body:has(#back-only:target) .proof {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+}
+
+body:has(#front-only:target) :is(.proof-heading, .proof-footer, .sheet-caption, .sheet-back),
+body:has(#back-only:target) :is(.proof-heading, .proof-footer, .sheet-caption, .sheet-front) {
+  display: none;
+}
+
+body:has(#front-only:target) .card-viewport,
+body:has(#back-only:target) .card-viewport {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+body:has(#front-bleed:target) .proof,
+body:has(#back-bleed:target) .proof {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+}
+
+body:has(#front-bleed:target) :is(.proof-heading, .proof-footer, .sheet-caption, .sheet-back),
+body:has(#back-bleed:target) :is(.proof-heading, .proof-footer, .sheet-caption, .sheet-front) {
+  display: none;
+}
+
+body:has(#front-bleed:target) .card-viewport,
+body:has(#back-bleed:target) .card-viewport {
+  width: var(--bleed-w);
+  height: var(--bleed-h);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+body:has(#front-bleed:target) .card-bleed,
+body:has(#back-bleed:target) .card-bleed {
+  margin: 0;
+}
+
+/* Responsive viewing comfort in browser */
+@media screen and (max-width: 780px) {
+  body:not(:has(i:target)) .proof {
+    grid-template-columns: max-content;
+    padding: 8mm;
+  }
+}
+
+/* ---------- Screen-only mockup mode (consistent high-DPI presentation) ---------- */
+body:has(#mockup-mode:target) .proof {
+  min-height: 0;
+  padding: 12mm 14mm 12mm;
+}
+
+/* ---------- Print PDF mode: 2 pages, 91.6 × 60 mm (incl. 3 mm bleed) ---------- */
+@page {
+  size: 91.6mm 60mm;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    width: 91.6mm;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  .proof {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    gap: 0;
+  }
+
+  .proof-heading,
+  .proof-footer,
+  .sheet-caption {
+    display: none;
+  }
+
+  .sheet {
+    display: block;
+    width: 91.6mm;
+    height: 60mm;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .sheet:last-of-type {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .card-viewport {
+    width: 91.6mm;
+    height: 60mm;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: hidden;
+  }
+
+  .card-bleed {
+    margin: 0;
+    width: 91.6mm;
+    height: 60mm;
+    padding: 3mm;
+  }
+}

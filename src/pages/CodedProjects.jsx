@@ -1,6 +1,7 @@
 "use client";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { trackEvent } from "../analytics.js";
+import useDialogBehavior from "../hooks/useDialogBehavior.js";
 
 import v1 from "../assets/v1.mp4";
 import v2 from "../assets/v2.mp4";
@@ -85,7 +86,7 @@ const projects = [
     role: "Web Developer",
     availability: "Client event system",
     description:
-      "An event platform for RSVP, guest management, and access workflows. Placeholder media protects client privacy.",
+      "An event platform for RSVP, guest management, and access workflows.",
     tech: ["React", "JSX", "Tailwind CSS", "Google Sheets"],
     link: "https://angelolanie.vercel.app/",
     linkText: "View Live",
@@ -177,7 +178,7 @@ function LazyProjectMedia({ item, onOpenText, onOpenMedia }) {
 
   return (
     <div className="media-card">
-      <button className="media-item-header" type="button" onClick={onOpenText}>
+      <button className="media-item-header" type="button" onClick={(event) => onOpenText(event.currentTarget)}>
         <span>
           <span className="role-label">{item.role}</span><br />
           <span className="media-title">{item.title}</span>
@@ -188,7 +189,7 @@ function LazyProjectMedia({ item, onOpenText, onOpenMedia }) {
         ref={mediaRef}
         className="media-box"
         type="button"
-        onClick={onOpenMedia}
+        onClick={(event) => onOpenMedia(event.currentTarget)}
         aria-label={`Open ${item.title} preview`}
       >
         <span className="enlarge-hint">expand</span>
@@ -230,6 +231,21 @@ function ProjectScreenshot({ project, onClick }) {
 export default function CodedProjects() {
   const [modalState, setModalState] = useState({ isOpen: false, type: null, data: null });
   const isMasonryLayout = useIsMasonryLayout();
+  const modalDialogRef = useRef(null);
+  const modalCloseButtonRef = useRef(null);
+  const modalReturnFocusRef = useRef(null);
+
+  const closeModal = useCallback(() => {
+    setModalState({ isOpen: false, type: null, data: null });
+  }, []);
+
+  useDialogBehavior({
+    isOpen: modalState.isOpen,
+    onDismiss: closeModal,
+    dialogRef: modalDialogRef,
+    initialFocusRef: modalCloseButtonRef,
+    returnFocusRef: modalReturnFocusRef,
+  });
 
   useEffect(() => {
     if (!modalState.isOpen) return undefined;
@@ -242,23 +258,23 @@ export default function CodedProjects() {
     };
   }, [modalState.isOpen]);
 
-  const openTextModal = (projectTitle, title, role, details) => {
+  const openTextModal = (projectTitle, title, role, details, triggerElement) => {
     trackEvent("select_content", {
       content_type: "project_feature",
       item_id: `${projectTitle}: ${title}`,
     });
+    modalReturnFocusRef.current = triggerElement;
     setModalState({ isOpen: true, type: "text", data: { title, role, details } });
   };
 
-  const openMediaModal = (projectTitle, url) => {
+  const openMediaModal = (projectTitle, url, triggerElement) => {
     trackEvent("select_content", {
       content_type: "project_media",
       item_id: projectTitle,
     });
+    modalReturnFocusRef.current = triggerElement;
     setModalState({ isOpen: true, type: "media", data: { url } });
   };
-
-  const closeModal = () => setModalState({ isOpen: false, type: null, data: null });
 
   const trackProjectLink = (project) => {
     trackEvent("select_content", {
@@ -320,8 +336,8 @@ export default function CodedProjects() {
                           <LazyProjectMedia
                             key={`${project.shortTitle}-${item.title}`}
                             item={item}
-                            onOpenText={() => openTextModal(project.shortTitle, item.title, item.role, item.details)}
-                            onOpenMedia={() => openMediaModal(project.shortTitle, item.url)}
+                            onOpenText={(triggerElement) => openTextModal(project.shortTitle, item.title, item.role, item.details, triggerElement)}
+                            onOpenMedia={(triggerElement) => openMediaModal(project.shortTitle, item.url, triggerElement)}
                           />
                         ))}
                       </div>
@@ -330,8 +346,8 @@ export default function CodedProjects() {
                       <LazyProjectMedia
                         key={`${project.shortTitle}-${item.title}`}
                         item={item}
-                        onOpenText={() => openTextModal(project.shortTitle, item.title, item.role, item.details)}
-                        onOpenMedia={() => openMediaModal(project.shortTitle, item.url)}
+                        onOpenText={(triggerElement) => openTextModal(project.shortTitle, item.title, item.role, item.details, triggerElement)}
+                        onOpenMedia={(triggerElement) => openMediaModal(project.shortTitle, item.url, triggerElement)}
                       />
                     ))}
                 </div>
@@ -344,17 +360,33 @@ export default function CodedProjects() {
       {modalState.isOpen && (
         <div className="custom-modal-overlay modal-fade" onClick={closeModal}>
           {modalState.type === "text" && (
-            <div className="custom-modal-text-box modal-content" onClick={(event) => event.stopPropagation()}>
-              <button className="modal-close-btn" type="button" onClick={closeModal} aria-label="Close modal">x</button>
+            <div
+              ref={modalDialogRef}
+              className="custom-modal-text-box modal-content"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="project-detail-modal-title"
+              tabIndex={-1}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <button ref={modalCloseButtonRef} className="modal-close-btn" type="button" onClick={closeModal} aria-label="Close modal">x</button>
               <span className="modal-role">{modalState.data.role}</span>
-              <h3 className="modal-title">{modalState.data.title}</h3>
+              <h3 id="project-detail-modal-title" className="modal-title">{modalState.data.title}</h3>
               <div className="modal-rule" />
               <p className="modal-details">{modalState.data.details}</p>
             </div>
           )}
           {modalState.type === "media" && (
-            <div className="custom-modal-media-wrapper modal-content" onClick={(event) => event.stopPropagation()}>
-              <button className="modal-close-btn media-close-btn" type="button" onClick={closeModal} aria-label="Close media preview">x</button>
+            <div
+              ref={modalDialogRef}
+              className="custom-modal-media-wrapper modal-content"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Project media preview"
+              tabIndex={-1}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <button ref={modalCloseButtonRef} className="modal-close-btn media-close-btn" type="button" onClick={closeModal} aria-label="Close media preview">x</button>
               {isVideoUrl(modalState.data.url) ? (
                 <video src={modalState.data.url} controls autoPlay muted className="enlarged-media" />
               ) : (

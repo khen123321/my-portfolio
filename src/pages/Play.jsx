@@ -655,11 +655,12 @@ function useModalDialogBehavior({ isOpen, onDismiss, dialogRef, initialFocusRef 
     document.body.style.overflow = "hidden";
 
     const focusTimer = window.setTimeout(() => {
-      if (initialFocusRef?.current) {
-        initialFocusRef.current.focus();
-      } else {
-        dialogRef.current?.focus();
-      }
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+
+      dialog.scrollTop = 0;
+      const focusTarget = initialFocusRef?.current || dialog;
+      focusTarget.focus({ preventScroll: true });
     }, 20);
 
     const handleKeyDown = (event) => {
@@ -824,13 +825,11 @@ function HowToPlayModal({
   onDismiss,
 }) {
   const dialogRef = useRef(null);
-  const primaryButtonRef = useRef(null);
 
   useModalDialogBehavior({
     isOpen: true,
     onDismiss,
     dialogRef,
-    initialFocusRef: primaryButtonRef,
   });
 
   const isOnboarding = mode === "onboarding";
@@ -910,7 +909,6 @@ function HowToPlayModal({
 
         <footer className="stack-modal-footer">
           <button
-            ref={primaryButtonRef}
             type="button"
             className="stack-btn stack-btn-primary"
             onClick={isOnboarding ? onConfirmPlay : onDismiss}

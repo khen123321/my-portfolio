@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { FiLayout, FiMousePointer, FiPenTool } from "react-icons/fi";
 import {
   SiFigma,
@@ -25,6 +25,7 @@ import TapTapTapProjects from "./pages/TapTapTapProjects";
 import Certifications from "./pages/Certifications";
 import Contact from "./pages/Contact";
 import Play from "./pages/Play";
+import DigitalCard from "./pages/DigitalCard";
 import ChatBot from "./components/ChatBot";
 import ThemeToggle from "./components/ThemeToggle";
 import "./App.css";
@@ -56,6 +57,7 @@ const routeTitles = {
   "/credentials": "Credentials — Khen Joshua Verson",
   "/contact": "Contact — Khen Joshua Verson",
   "/play": "Play — Khen Joshua Verson",
+  "/connect": "Connect | Khen Joshua Verson",
 };
 
 const sidebarLinks = [
@@ -275,11 +277,12 @@ function PortfolioLoader({ onComplete }) {
 
 function ScrollAndTitleManager() {
   const location = useLocation();
+  const isConnectRoute = Boolean(useMatch("/connect"));
 
   useEffect(() => {
-    document.title = routeTitles[location.pathname] || routeTitles["/"];
+    document.title = routeTitles[isConnectRoute ? "/connect" : location.pathname] || routeTitles["/"];
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-  }, [location.pathname]);
+  }, [isConnectRoute, location.pathname]);
 
   return null;
 }
@@ -719,6 +722,9 @@ function RoutedPages() {
 }
 
 function PortfolioApp() {
+  const legacyCardRoute = useMatch("/card");
+  const isConnectRoute = Boolean(useMatch("/connect"));
+  const { search, hash } = useLocation();
   const [themeMode, setThemeMode] = useState(getInitialThemeMode);
   const [showIntroLoader, setShowIntroLoader] = useState(shouldShowIntroLoader);
 
@@ -771,6 +777,17 @@ function PortfolioApp() {
     window.setTimeout(apply, 210);
     overlay.addEventListener("animationend", () => overlay.remove(), { once: true });
   };
+
+  if (legacyCardRoute) return <Navigate to={{ pathname: "/connect", search, hash }} replace />;
+
+  if (isConnectRoute) {
+    return (
+      <>
+        <ScrollAndTitleManager />
+        <DigitalCard themeMode={themeMode} onThemeChange={changeThemeMode} brandLogos={brandLogos} />
+      </>
+    );
+  }
 
   return (
     <div className={`app-shell ${showIntroLoader ? "app-shell-loading" : "app-shell-ready"}`}>

@@ -10,8 +10,13 @@ const designs = [
       "A mobile interface for IoT recycling, rewards, stats, and smart-bin discovery.",
     tech: ["Figma", "Prototyping", "UI/UX Design"],
     link: "https://embed.figma.com/design/p7cT9YchEoq97VaiCfDmwZ/OJT-Practice-File?node-id=0-1&embed-host=share",
-    linkText: "View Interactive Prototype",
-    media: [{ url: "https://embed.figma.com/design/p7cT9YchEoq97VaiCfDmwZ/OJT-Practice-File?node-id=0-1&embed-host=share", caption: "Interactive Figma Design" }],
+    linkText: "Open in Figma",
+    media: [{
+      url: "/images/figma/p-lament.png",
+      alt: "P-Lament mobile app design canvas",
+      caption: "P-Lament interface and mobile flow overview",
+      prototypeUrl: "https://embed.figma.com/design/p7cT9YchEoq97VaiCfDmwZ/OJT-Practice-File?node-id=0-1&embed-host=share",
+    }],
   },
   {
     title: "Intern Tracker Interface",
@@ -20,8 +25,13 @@ const designs = [
       "Dashboard and portal UI for intern progress, HR review, and attendance states.",
     tech: ["Figma", "Wireframing", "Dashboard Design"],
     link: "https://embed.figma.com/design/oCEs4vr6eAyLEnjUIdJRUs/Intern-Tracker?node-id=0-1&embed-host=share",
-    linkText: "View Design Prototype",
-    media: [{ url: "https://embed.figma.com/design/oCEs4vr6eAyLEnjUIdJRUs/Intern-Tracker?node-id=0-1&embed-host=share", caption: "Dashboard Wireframes" }],
+    linkText: "Open in Figma",
+    media: [{
+      url: "/images/figma/intern-tracker.png",
+      alt: "Intern Tracker interface design canvas",
+      caption: "Intern Tracker dashboard and portal overview",
+      prototypeUrl: "https://embed.figma.com/design/oCEs4vr6eAyLEnjUIdJRUs/Intern-Tracker?node-id=0-1&embed-host=share",
+    }],
   },
   {
     title: "Customizable Food App Concept",
@@ -30,8 +40,13 @@ const designs = [
       "A high-fidelity ordering flow for ingredient customization before checkout.",
     tech: ["Figma", "Component Architecture"],
     link: "https://embed.figma.com/design/Mh8QHB04L0qPeM2Ti6Ajwq/Untitled?node-id=0-1&embed-host=share",
-    linkText: "View Prototype",
-    media: [{ url: "https://embed.figma.com/design/Mh8QHB04L0qPeM2Ti6Ajwq/Untitled?node-id=0-1&embed-host=share", caption: "Prototype Interface" }],
+    linkText: "Open in Figma",
+    media: [{
+      url: "/images/figma/food-app.png",
+      alt: "Customizable food app design canvas",
+      caption: "Food ordering and customization flow overview",
+      prototypeUrl: "https://embed.figma.com/design/Mh8QHB04L0qPeM2Ti6Ajwq/Untitled?node-id=0-1&embed-host=share",
+    }],
   },
 ];
 
